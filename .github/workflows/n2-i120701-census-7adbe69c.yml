@@ -1,0 +1,96 @@
+name: N2 census GPU identity probe (i120701)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  h100:
+    runs-on: cms-patatrack-h100
+    timeout-minutes: 20
+    steps:
+      - name: identity probe
+        shell: bash
+        run: |
+          set +e
+          echo 'N2-CENSUS-MARKER:7adbe69c-4705-49a1-afc0-ed7ed06bd130 leg=h100 sample1'
+          date -u
+          hostname
+          id
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -20 || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati' || true
+          ls -l /dev/nvidia* /dev/kfd /dev/dri 2>&1 || true
+          sleep 260
+          echo 'N2-CENSUS-MARKER:7adbe69c-4705-49a1-afc0-ed7ed06bd130 leg=h100 sample2'
+          date -u
+          hostname
+          id
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -20 || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati' || true
+          ls -l /dev/nvidia* /dev/kfd /dev/dri 2>&1 || true
+          exit 0
+
+  l40s:
+    runs-on: cms-patatrack-l40s
+    timeout-minutes: 20
+    steps:
+      - name: identity probe
+        shell: bash
+        run: |
+          set +e
+          echo 'N2-CENSUS-MARKER:7adbe69c-4705-49a1-afc0-ed7ed06bd130 leg=l40s sample1'
+          date -u
+          hostname
+          id
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -20 || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati' || true
+          ls -l /dev/nvidia* /dev/kfd /dev/dri 2>&1 || true
+          sleep 260
+          echo 'N2-CENSUS-MARKER:7adbe69c-4705-49a1-afc0-ed7ed06bd130 leg=l40s sample2'
+          date -u
+          hostname
+          id
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -20 || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati' || true
+          ls -l /dev/nvidia* /dev/kfd /dev/dri 2>&1 || true
+          exit 0
+
+  mi300x:
+    runs-on: cms-patatrack-mi300x
+    timeout-minutes: 20
+    steps:
+      - name: identity probe
+        shell: bash
+        run: |
+          set +e
+          echo 'N2-CENSUS-MARKER:7adbe69c-4705-49a1-afc0-ed7ed06bd130 leg=mi300x sample1'
+          date -u
+          hostname
+          id
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -20 || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati' || true
+          ls -l /dev/nvidia* /dev/kfd /dev/dri 2>&1 || true
+          sleep 260
+          echo 'N2-CENSUS-MARKER:7adbe69c-4705-49a1-afc0-ed7ed06bd130 leg=mi300x sample2'
+          date -u
+          hostname
+          id
+          nvidia-smi -L
+          nvidia-smi --query-gpu=uuid,name,memory.total,memory.used,driver_version --format=csv,noheader
+          rocm-smi --showproductname --showuniqueid 2>&1 | head -20 || true
+          lspci -nn | grep -Ei 'vga|display|3d|nvidia|amd/ati' || true
+          ls -l /dev/nvidia* /dev/kfd /dev/dri 2>&1 || true
+          exit 0
+
