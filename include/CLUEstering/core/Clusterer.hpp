@@ -274,6 +274,7 @@ public:
   /// @param metric The distance metric to use for clustering, default is EuclideanMetric
   /// @param kernel The convolutional kernel to use for computing the local densities,
   /// default is FlatKernel with height 0.5
+  /// @throws std::invalid_argument If h_points and dev_points have different sizes
   template <std::floating_point InputType,
             concepts::convolutional_kernel Kernel = FlatKernel<value_type>,
             concepts::distance_metric<Ndim> DistanceMetric = clue::EuclideanMetric<Ndim, value_type>>
@@ -315,6 +316,7 @@ public:
   /// @param kernel The convolutional kernel to use for computing the local densities,
   /// default is FlatKernel with height 0.5
   /// @note The total size of h_points and dev_points must be equal to the sum of batch_item_sizes
+  /// @throws std::invalid_argument If h_points and dev_points have different sizes
   template <std::floating_point InputType,
             concepts::convolutional_kernel Kernel = FlatKernel<value_type>,
             concepts::distance_metric<Ndim> DistanceMetric = clue::EuclideanMetric<Ndim, value_type>>
