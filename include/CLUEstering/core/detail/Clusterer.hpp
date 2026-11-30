@@ -31,9 +31,25 @@
 #include <ranges>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 CLUE_NAMESPACE_BEGIN
+
+namespace detail {
+
+  // Throws std::invalid_argument if the host and device points have different sizes.
+  // It must be called before enqueuing any copy between the two.
+  template <typename TPointsHost, typename TPointsDevice>
+  inline void check_points_sizes(const TPointsHost& h_points, const TPointsDevice& d_points) {
+    if (h_points.size() != d_points.size()) {
+      throw std::invalid_argument("The host and device points must have the same size, but got " +
+                                  std::to_string(h_points.size()) + " host points and " +
+                                  std::to_string(d_points.size()) + " device points");
+    }
+  }
+
+}  // namespace detail
 
 template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
 Clusterer<Ndim, DataType, AllocatorType>::Clusterer(AllocatorType allocator,
@@ -153,6 +169,7 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
     clue::PointsDevice<Ndim, value_type>& dev_points,
     const DistanceMetric& metric,
     const Kernel& kernel) {
+  detail::check_points_sizes(h_points, dev_points);
   setup(queue, h_points, detail::tile_periods<Ndim, value_type>(m_wrappedCoordinates, metric));
   clue::copyToDevice(queue, dev_points, h_points, m_allocator);
   make_clusters_impl(dev_points, metric, kernel, queue);
@@ -193,6 +210,7 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
     std::span<const uint32_t> batch_item_sizes,
     const DistanceMetric& metric,
     const Kernel& kernel) {
+  detail::check_points_sizes(h_points, dev_points);
   const auto batch_size = batch_item_sizes.size();
   setup_batch(queue,
               h_points,
