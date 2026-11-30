@@ -348,13 +348,6 @@ public:
   template <std::integral... TArgs>
   void setWrappedCoordinates(TArgs... wrapped_coordinates);
 
-  /// @brief Deprecated, no longer provides the seeds
-  ///
-  /// @throws std::runtime_error Always: the seeds are not stored anymore. Use
-  /// getSeeds(queue, d_points) or getSeeds(h_points) instead.
-  [[deprecated("Use the overloads of getSeeds taking the points as argument")]]
-  std::span<const int32_t> getSeeds() const;
-
   /// @brief Get a read-only description of the spatial grid built in the last clustering run
   ///
   /// @return The cell-to-points associations and the geometry of the grid, see SpatialGrid

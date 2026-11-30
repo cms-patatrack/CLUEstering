@@ -255,13 +255,6 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::setWrappedCoordinates(
 }
 
 template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
-inline std::span<const int32_t> Clusterer<Ndim, DataType, AllocatorType>::getSeeds() const {
-  throw std::runtime_error(
-      "getSeeds() is deprecated and no longer provides seeds: use getSeeds(queue, d_points) or "
-      "getSeeds(h_points).");
-}
-
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
 inline SpatialGrid<Ndim, typename Clusterer<Ndim, DataType, AllocatorType>::value_type, Device>
 Clusterer<Ndim, DataType, AllocatorType>::getSpatialGrid() const {
   if (!m_tiles.has_value()) {
