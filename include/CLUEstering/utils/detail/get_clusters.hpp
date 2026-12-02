@@ -31,8 +31,10 @@ namespace detail {
   inline auto get_clusters(TQueue& queue,
                            std::span<const int> cluster_ids,
                            const TAllocator& allocator) {
-    auto clustered_points = internal::algorithm::count_if(
-        queue, cluster_ids.begin(), cluster_ids.end(), non_negative<int>{});
+    auto clustered_points = internal::algorithm::count_if(queue,
+                                                          cluster_ids.data(),
+                                                          cluster_ids.data() + cluster_ids.size(),
+                                                          non_negative<int>{});
     alpaka::wait(queue);
     return internal::make_associator(queue, cluster_ids, clustered_points, allocator);
   }
