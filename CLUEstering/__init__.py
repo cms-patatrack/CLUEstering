@@ -6,4 +6,4 @@ from CLUEstering.CLUEstering import backends
 from CLUEstering.CLUEstering import CLUEstering
 from CLUEstering.CLUEstering import plot_decision_graph
 
-__version__ = "2.14.2"
+__version__ = "2.14.3"
