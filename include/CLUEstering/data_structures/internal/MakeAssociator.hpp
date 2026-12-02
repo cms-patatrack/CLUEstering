@@ -19,8 +19,8 @@ namespace internal {
                               int32_t elements,
                               const TAllocator& allocator) {
     const auto bins = clue::internal::algorithm::reduce(queue,
-                                                        associations.begin(),
-                                                        associations.end(),
+                                                        associations.data(),
+                                                        associations.data() + associations.size(),
                                                         std::numeric_limits<int32_t>::lowest(),
                                                         clue::nostd::maximum<int32_t>{}) +
                       1;

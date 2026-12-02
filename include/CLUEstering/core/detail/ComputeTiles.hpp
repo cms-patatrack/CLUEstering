@@ -69,13 +69,13 @@ namespace detail {
     for (auto dim = 0u; dim != Ndim; ++dim) {
       auto coords = dev_points.coords(dim);
       min_max->max(dim) = clue::internal::algorithm::reduce(queue,
-                                                            coords.begin(),
-                                                            coords.end(),
+                                                            coords.data(),
+                                                            coords.data() + coords.size(),
                                                             std::numeric_limits<TInput>::lowest(),
                                                             clue::nostd::maximum<TInput>{});
       min_max->min(dim) = clue::internal::algorithm::reduce(queue,
-                                                            coords.begin(),
-                                                            coords.end(),
+                                                            coords.data(),
+                                                            coords.data() + coords.size(),
                                                             std::numeric_limits<TInput>::max(),
                                                             clue::nostd::minimum<TInput>{});
     }

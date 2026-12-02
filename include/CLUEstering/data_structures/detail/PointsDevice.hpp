@@ -151,8 +151,8 @@ ALPAKA_FN_HOST inline const auto& PointsDevice<Ndim, TData, TDev>::n_clusters() 
          "The points have to be clustered before the cluster properties can be accessed");
   if (!m_nclusters.has_value()) {
     auto cluster_ids = this->clusterIndexes();
-    m_nclusters = internal::algorithm::reduce(cluster_ids.begin(),
-                                              cluster_ids.end(),
+    m_nclusters = internal::algorithm::reduce(cluster_ids.data(),
+                                              cluster_ids.data() + cluster_ids.size(),
                                               std::numeric_limits<int32_t>::lowest(),
                                               clue::nostd::maximum<int32_t>{}) +
                   1;
