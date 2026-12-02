@@ -23,11 +23,13 @@ namespace internal {
   inline auto make_associator(TQueue& queue,
                               std::span<const int32_t> associations,
                               const TAllocator& allocator) {
-    auto nelements = algorithm::count_if(
-        queue, associations.begin(), associations.end(), non_negative<int32_t>{});
+    auto nelements = algorithm::count_if(queue,
+                                         associations.data(),
+                                         associations.data() + associations.size(),
+                                         non_negative<int32_t>{});
     const auto nbins = clue::internal::algorithm::reduce(queue,
-                                                         associations.begin(),
-                                                         associations.end(),
+                                                         associations.data(),
+                                                         associations.data() + associations.size(),
                                                          std::numeric_limits<int32_t>::lowest(),
                                                          clue::nostd::maximum<int32_t>{}) +
                        1;
