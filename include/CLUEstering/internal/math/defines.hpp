@@ -14,3 +14,10 @@
 #else
 #define MATH_FN_CONSTEXPR constexpr
 #endif
+
+#if defined(CLUE_FLOAT16_EXPERIMENTAL) && defined(__STDCPP_FLOAT16_T__) &&       \
+    __STDCPP_FLOAT16_T__ == 1 && !defined(ALPAKA_ACC_GPU_CUDA_ENABLED) &&        \
+    !defined(ALPAKA_ACC_GPU_HIP_ENABLED) && !defined(ALPAKA_ACC_SYCL_ENABLED) && \
+    !defined(__CUDACC__) && !defined(__HIPCC__)
+#define CLUE_MATH_FLOAT16_ENABLED
+#endif

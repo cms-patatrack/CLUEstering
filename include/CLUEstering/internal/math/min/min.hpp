@@ -11,7 +11,7 @@
 #include <algorithm>
 #endif
 
-#if __STDCPP_FLOAT16_T__ == 1
+#if defined(CLUE_MATH_FLOAT16_ENABLED)
 #include <stdfloat>
 #endif
 
@@ -44,20 +44,12 @@ namespace math {
 #endif
   }
 
-#if __STDCPP_FLOAT16_T__ == 1
+#if defined(CLUE_MATH_FLOAT16_ENABLED)
   ALPAKA_FN_ACC MATH_FN_CONSTEXPR inline std::float16_t min(const std::float16_t& a,
                                                             const std::float16_t& b) {
     const auto x = static_cast<float>(a);
     const auto y = static_cast<float>(b);
-#if defined(CUDA_DEVICE_FN)
-    return static_cast<std::float16_t>(::min(x, y));
-#elif defined(HIP_DEVICE_FN)
-    return static_cast<std::float16_t>(::min(x, y));
-#elif defined(SYCL_DEVICE_FN)
-    return static_cast<std::float16_t>(sycl::min(x, y));
-#else
     return static_cast<std::float16_t>(std::min(x, y));
-#endif
   }
 #endif
 
