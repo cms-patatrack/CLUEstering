@@ -17,37 +17,37 @@
 CLUE_NAMESPACE_BEGIN
 namespace math {
 
-  ALPAKA_FN_ACC MATH_FN_CONSTEXPR inline float pow(float base, float exp) {
-#if defined(CUDA_DEVICE_FN)
+  ALPAKA_FN_ACC CLUE_MATH_FN_CONSTEXPR inline float pow(float base, float exp) {
+#if defined(CLUE_CUDA_DEVICE_FN)
     return ::pow(base, exp);
-#elif defined(HIP_DEVICE_FN)
+#elif defined(CLUE_HIP_DEVICE_FN)
     return ::pow(base, exp);
-#elif defined(SYCL_DEVICE_FN)
+#elif defined(CLUE_SYCL_DEVICE_FN)
     return sycl::pow(base, exp);
 #else
     return std::pow(base, exp);
 #endif
   }
 
-  ALPAKA_FN_ACC MATH_FN_CONSTEXPR inline double pow(double base, double exp) {
-#if defined(CUDA_DEVICE_FN)
+  ALPAKA_FN_ACC CLUE_MATH_FN_CONSTEXPR inline double pow(double base, double exp) {
+#if defined(CLUE_CUDA_DEVICE_FN)
     return ::pow(base, exp);
-#elif defined(HIP_DEVICE_FN)
+#elif defined(CLUE_HIP_DEVICE_FN)
     return ::pow(base, exp);
-#elif defined(SYCL_DEVICE_FN)
+#elif defined(CLUE_SYCL_DEVICE_FN)
     return sycl::pow(base, exp);
 #else
     return std::pow(base, exp);
 #endif
   }
 
-  ALPAKA_FN_ACC MATH_FN_CONSTEXPR inline float powf(float base, float exp) {
+  ALPAKA_FN_ACC CLUE_MATH_FN_CONSTEXPR inline float powf(float base, float exp) {
     return pow(base, exp);
   }
 
 #if defined(CLUE_MATH_FLOAT16_ENABLED)
-  ALPAKA_FN_ACC MATH_FN_CONSTEXPR inline std::float16_t pow(std::float16_t base,
-                                                            std::float16_t exp) {
+  ALPAKA_FN_ACC CLUE_MATH_FN_CONSTEXPR inline std::float16_t pow(std::float16_t base,
+                                                                 std::float16_t exp) {
     const auto b = static_cast<float>(base);
     const auto e = static_cast<float>(exp);
     return static_cast<std::float16_t>(std::pow(b, e));

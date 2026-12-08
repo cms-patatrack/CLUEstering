@@ -2,17 +2,17 @@
 #pragma once
 
 #if defined(__CUDA_ARCH__)
-#define CUDA_DEVICE_FN
+#define CLUE_CUDA_DEVICE_FN
 #elif defined(__HIP_DEVICE_COMPILE__)
-#define HIP_DEVICE_FN
+#define CLUE_HIP_DEVICE_FN
 #elif defined(__SYCL_DEVICE_ONLY__)
-#define SYCL_DEVICE_FN
+#define CLUE_SYCL_DEVICE_FN
 #endif
 
 #if defined(_MSC_VER)
-#define MATH_FN_CONSTEXPR
+#define CLUE_MATH_FN_CONSTEXPR
 #else
-#define MATH_FN_CONSTEXPR constexpr
+#define CLUE_MATH_FN_CONSTEXPR constexpr
 #endif
 
 #if defined(CLUE_FLOAT16_EXPERIMENTAL) && defined(__STDCPP_FLOAT16_T__) &&       \
