@@ -21,6 +21,7 @@
 
 #include <alpaka/alpaka.hpp>
 #include <algorithm>
+#include <cmath>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +48,27 @@ namespace detail {
     }
   }
 
+  // Throws std::invalid_argument if a clustering parameter is NaN, infinite or out of range.
+  // The comparisons are written so that NaN values fail them.
+  template <std::floating_point TData>
+  inline void check_clustering_parameters(TData density_radius,
+                                          TData min_density,
+                                          TData outlier_distance,
+                                          TData seeding_distance) {
+    const auto check = [](const char* name, TData value, bool allow_zero) {
+      const bool in_range = allow_zero ? value >= TData{0} : value > TData{0};
+      if (!in_range || !std::isfinite(value)) {
+        throw std::invalid_argument(std::string("Invalid clustering parameter ") + name + " = " +
+                                    std::to_string(value) + ". It must be finite and " +
+                                    (allow_zero ? "non-negative" : "positive") + ".");
+      }
+    };
+    check("density_radius", density_radius, false);
+    check("min_density", min_density, true);
+    check("outlier_distance", outlier_distance, false);
+    check("seeding_distance", seeding_distance, false);
+  }
+
 }  // namespace detail
 
 template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
@@ -61,12 +83,8 @@ Clusterer<Ndim, DataType, AllocatorType>::Clusterer(AllocatorType allocator,
       m_outlier_distance{outlier_distance.value_or(density_radius)},
       m_wrappedCoordinates{},
       m_allocator{std::move(allocator)} {
-  if (m_density_radius <= static_cast<value_type>(0.) ||
-      m_min_density < static_cast<value_type>(0.) ||
-      m_outlier_distance <= static_cast<value_type>(0.) ||
-      m_seeding_distance <= static_cast<value_type>(0.)) {
-    throw std::invalid_argument("Invalid clustering parameters. The parameters must be positive.");
-  }
+  detail::check_clustering_parameters(
+      m_density_radius, m_min_density, m_outlier_distance, m_seeding_distance);
 }
 
 template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
@@ -83,17 +101,16 @@ void Clusterer<Ndim, DataType, AllocatorType>::setParameters(
     value_type min_density,
     std::optional<value_type> outlier_distance,
     std::optional<value_type> seeding_distance) {
-  m_density_radius = density_radius;
-  m_outlier_distance = outlier_distance.value_or(density_radius);
-  m_seeding_distance = seeding_distance.value_or(density_radius);
-  m_min_density = min_density;
+  const auto new_outlier_distance = outlier_distance.value_or(density_radius);
+  const auto new_seeding_distance = seeding_distance.value_or(density_radius);
+  // validate before assigning, so that a failed call leaves the previous parameters in place
+  detail::check_clustering_parameters(
+      density_radius, min_density, new_outlier_distance, new_seeding_distance);
 
-  if (m_density_radius <= static_cast<value_type>(0.) ||
-      m_min_density < static_cast<value_type>(0.) ||
-      m_outlier_distance <= static_cast<value_type>(0.) ||
-      m_seeding_distance <= static_cast<value_type>(0.)) {
-    throw std::invalid_argument("Invalid clustering parameters. The parameters must be positive.");
-  }
+  m_density_radius = density_radius;
+  m_outlier_distance = new_outlier_distance;
+  m_seeding_distance = new_seeding_distance;
+  m_min_density = min_density;
 }
 
 template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
