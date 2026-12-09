@@ -2,9 +2,9 @@ enable_language(CUDA)
 set(CMAKE_CUDA_HOST_COMPILER ${CMAKE_CUDA_COMPILER})
 
 if(NOT DEFINED CMAKE_CUDA_STANDARD)
-  set(CMAKE_CUDA_STANDARD 20)
-  set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+  set(CMAKE_CUDA_STANDARD ${CMAKE_CXX_STANDARD})
 endif()
+set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
 # "native" needs a physical GPU to query; fall back to a fixed architecture for
 # compile-only CI runs where none is present.

@@ -35,6 +35,10 @@ jobs:
             os: ubuntu-latest
             container: almalinux:9
             compiler: gcc-toolset-15
+          - name: linux-gcc-16
+            os: ubuntu-latest
+            container: almalinux:9
+            compiler: gcc-toolset-16
           - name: linux-clang-15
             os: ubuntu-latest
             container: fedora:42
@@ -55,9 +59,33 @@ jobs:
             os: macos-latest
           - name: windows
             os: windows-latest
+          # C++23 builds, on the newest compilers of each family
+          - name: linux-gcc-15-cxx23
+            os: ubuntu-latest
+            container: almalinux:9
+            compiler: gcc-toolset-15
+            cxx_standard: 23
+          - name: linux-gcc-16-cxx23
+            os: ubuntu-latest
+            container: almalinux:9
+            compiler: gcc-toolset-16
+            cxx_standard: 23
+          - name: linux-clang-19-cxx23
+            os: ubuntu-latest
+            container: fedora:42
+            compiler: clang-19
+            cxx_standard: 23
+          - name: macos-clang-cxx23
+            os: macos-latest
+            cxx_standard: 23
+          - name: windows-cxx23
+            os: windows-latest
+            cxx_standard: 23
 
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
+    env:
+      CXX_STANDARD: ${{ matrix.cxx_standard || 20 }}
 
     steps:
     - name: Cache dnf packages
@@ -118,7 +146,7 @@ jobs:
       if: matrix.container != 'almalinux:9' && matrix.os != 'windows-latest'
       working-directory: ${{ github.workspace }}
       run: |
-        cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+        cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=$CXX_STANDARD
         cmake --build build --parallel $(getconf _NPROCESSORS_ONLN)
         ctest --test-dir build --output-on-failure --parallel $(nproc)
 
@@ -127,7 +155,7 @@ jobs:
       working-directory: ${{ github.workspace }}
       run: |
         source /opt/rh/${{ matrix.compiler }}/enable
-        cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+        cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=$CXX_STANDARD
         cmake --build build --parallel $(getconf _NPROCESSORS_ONLN)
         ctest --test-dir build --output-on-failure --parallel $(nproc)
 
@@ -135,6 +163,6 @@ jobs:
       if: matrix.os == 'windows-latest'
       working-directory: ${{ github.workspace }}
       run: |
-        cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$env:CMAKE_TOOLCHAIN_FILE" -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_MANIFEST_DIR="${{ github.workspace }}"
+        cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD="$env:CXX_STANDARD" -DCMAKE_TOOLCHAIN_FILE="$env:CMAKE_TOOLCHAIN_FILE" -DVCPKG_TARGET_TRIPLET=x64-windows -DVCPKG_MANIFEST_DIR="${{ github.workspace }}"
         cmake --build build --parallel --config Release
         ctest --test-dir build --output-on-failure --parallel $env:NUMBER_OF_PROCESSORS --build-config Release

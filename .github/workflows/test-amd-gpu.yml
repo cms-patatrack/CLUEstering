@@ -11,7 +11,11 @@ on:
 jobs:
   run-tests:
     strategy:
+      fail-fast: false
       matrix:
+        cxx_standard: [20, 23]
+        # "system" is the container's default gcc
+        compiler: [system, gcc-toolset-16]
         runner:
           - cms-patatrack-mi300x
           - cms-patatrack-w7900
@@ -29,9 +33,21 @@ jobs:
           cmake -B build -DCMAKE_INSTALL_PREFIX=/usr/local
           sudo cmake --install build
 
+      - name: Install compiler
+        if: matrix.compiler != 'system'
+        run: sudo dnf install -y ${{ matrix.compiler }}
+
       - name: Compile and run tests
         working-directory: ${{ github.workspace }}
         run: |
-          cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+          if [ "${{ matrix.compiler }}" != "system" ]; then
+            source /opt/rh/${{ matrix.compiler }}/enable
+          fi
+          g++ --version
+          cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }}
           cmake --build build --parallel $(getconf _NPROCESSORS_ONLN) -v
+          # the HIP tests are skipped silently if the HIP compiler is not usable:
+          # make sure that they have been built
+          ctest --test-dir build -N -R '^hip_' | grep -Eq 'Total Tests: [1-9]' \
+            || { echo "::error::No HIP tests were configured"; exit 1; }
           ctest --test-dir build --output-on-failure
