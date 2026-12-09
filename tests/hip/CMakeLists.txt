@@ -1,6 +1,11 @@
 enable_language(HIP)
 find_package(HIP)
 
+if(NOT DEFINED CMAKE_HIP_STANDARD)
+  set(CMAKE_HIP_STANDARD ${CMAKE_CXX_STANDARD})
+endif()
+set(CMAKE_HIP_STANDARD_REQUIRED ON)
+
 # Without a physical GPU, CMake/hipcc may not have a device to pick a default
 # architecture from; fall back to a fixed one for compile-only CI runs.
 if(NOT AMD_GPU_PRESENT AND NOT CMAKE_HIP_ARCHITECTURES)
