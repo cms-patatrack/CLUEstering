@@ -277,8 +277,10 @@ TEST_CASE("Test extrema functions on device points column") {
   clue::copyToDevice(queue, d_points, h_points);
   alpaka::wait(queue);
 
+  // raw pointers instead of span iterators, which nvcc fails to compile with the libstdc++ of gcc 15
+  auto weights = d_points.weights();
   auto max_it =
-      clue::internal::algorithm::max_element(d_points.weights().begin(), d_points.weights().end());
+      clue::internal::algorithm::max_element(weights.data(), weights.data() + weights.size());
   auto max = 0.f;
   alpaka::memcpy(queue,
                  alpaka::createView(clue::host, &max, clue::Scalar{}),
@@ -303,7 +305,8 @@ TEST_CASE("Test reduction of device points column") {
   clue::copyToDevice(queue, d_points, h_points);
   alpaka::wait(queue);
 
-  CHECK(clue::internal::algorithm::reduce(d_points.weights().begin(), d_points.weights().end()) ==
+  auto weights = d_points.weights();
+  CHECK(clue::internal::algorithm::reduce(weights.data(), weights.data() + weights.size()) ==
         499500.0f);
 }
 

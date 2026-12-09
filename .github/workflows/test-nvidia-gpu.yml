@@ -11,7 +11,15 @@ on:
 jobs:
   run-tests:
     strategy:
+      fail-fast: false
       matrix:
+        # TODO: add C++23 once the runners have CUDA >= 13.3, the first nvcc
+        # version for which CMake knows how to enable C++23 (CUDA 13.1 now)
+        # cxx_standard: [20, 23]
+        cxx_standard: [20]
+        # "system" is the container's default gcc. gcc-toolset-15 is the newest
+        # gcc supported by nvcc as host compiler (CUDA 13.1 rejects gcc 16)
+        compiler: [system, gcc-toolset-15]
         runner:
           - cms-patatrack-h100
           - cms-patatrack-l40s
@@ -29,9 +37,21 @@ jobs:
           cmake -B build -DCMAKE_INSTALL_PREFIX=/usr/local
           sudo cmake --install build
 
+      - name: Install compiler
+        if: matrix.compiler != 'system'
+        run: sudo dnf install -y ${{ matrix.compiler }}
+
       - name: Compile and run tests
         working-directory: ${{ github.workspace }}
         run: |
-          cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+          if [ "${{ matrix.compiler }}" != "system" ]; then
+            source /opt/rh/${{ matrix.compiler }}/enable
+          fi
+          g++ --version
+          cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }}
           cmake --build build --parallel $(getconf _NPROCESSORS_ONLN) -v
+          # the CUDA tests are skipped silently if nvcc is not usable, e.g. with
+          # an unsupported host compiler: make sure that they have been built
+          ctest --test-dir build -N -R '^cuda_' | grep -Eq 'Total Tests: [1-9]' \
+            || { echo "::error::No CUDA tests were configured"; exit 1; }
           ctest --test-dir build --output-on-failure
