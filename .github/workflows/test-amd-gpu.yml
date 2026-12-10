@@ -7,6 +7,9 @@ on:
       - "**/CMakeLists.txt"
       - "**/*.cmake"
       - "cmake/**"
+      - "CLUEstering/**"
+      - "tests/*.py"
+      - ".github/workflows/test-amd-gpu.yml"
 
 jobs:
   run-tests:
@@ -14,7 +17,6 @@ jobs:
       fail-fast: false
       matrix:
         cxx_standard: [20, 23]
-        # "system" is the container's default gcc
         compiler: [system, gcc-toolset-16]
         runner:
           - cms-patatrack-mi300x
@@ -40,14 +42,41 @@ jobs:
       - name: Compile and run tests
         working-directory: ${{ github.workspace }}
         run: |
+          HIP_FLAGS=""
           if [ "${{ matrix.compiler }}" != "system" ]; then
             source /opt/rh/${{ matrix.compiler }}/enable
+            # the HIP compiler uses the system gcc unless told otherwise
+            HIP_FLAGS="--gcc-toolchain=/opt/rh/${{ matrix.compiler }}/root/usr"
           fi
           g++ --version
-          cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }}
+          cmake -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} \
+            -DCMAKE_HIP_FLAGS="$HIP_FLAGS"
           cmake --build build --parallel $(getconf _NPROCESSORS_ONLN) -v
-          # the HIP tests are skipped silently if the HIP compiler is not usable:
-          # make sure that they have been built
           ctest --test-dir build -N -R '^hip_' | grep -Eq 'Total Tests: [1-9]' \
             || { echo "::error::No HIP tests were configured"; exit 1; }
           ctest --test-dir build --output-on-failure
+
+      - name: Install Python
+        run: sudo dnf install -y python3.12 python3.12-devel python3.12-pip
+
+      - name: Compile and test the Python interface
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ "${{ matrix.compiler }}" != "system" ]; then
+            source /opt/rh/${{ matrix.compiler }}/enable
+            export HIPCC_COMPILE_FLAGS_APPEND="--gcc-toolchain=/opt/rh/${{ matrix.compiler }}/root/usr"
+            export HIPCC_LINK_FLAGS_APPEND="$HIPCC_COMPILE_FLAGS_APPEND"
+          fi
+          python3.12 -m venv /tmp/venv
+          source /tmp/venv/bin/activate
+          python -m pip install nanobind pytest scikit-learn pandas matplotlib
+          cmake -S . -B build-python -DBUILD_PYTHON=ON -DCLUE_USE_SYSTEM_NANOBIND=ON -DBUILD_TESTING=OFF \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} \
+            -DPython_EXECUTABLE=$(which python) \
+            -DCMAKE_CUDA_COMPILER=NOTFOUND  # the container also has CUDA: skip its module
+          cmake --build build-python --parallel $(getconf _NPROCESSORS_ONLN)
+          cd tests
+          python -c "import sys; sys.path.insert(1, '../CLUEstering/'); \
+            import CLUEstering as clue; assert clue.is_hip_available(), clue.backends" \
+            || { echo "::error::The HIP backend is not available in Python"; exit 1; }
+          python -m pytest . -rs

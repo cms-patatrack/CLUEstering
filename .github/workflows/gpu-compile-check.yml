@@ -7,6 +7,7 @@ name: GPU compile check (CUDA/HIP)
 # would normally catch, but which depend on self-hosted GPU runners that may
 # be unavailable. CLUESTERING_CI forces CMake to configure the CUDA/HIP test
 # targets even though no device is detected (see tests/CMakeLists.txt).
+# The CUDA and HIP modules of the Python bindings are compiled too.
 
 on:
   push:
@@ -16,6 +17,8 @@ on:
       - "**/CMakeLists.txt"
       - "**/*.cmake"
       - "cmake/**"
+      - "CLUEstering/**"
+      - ".github/workflows/gpu-compile-check.yml"
   pull_request:
     branches: [ "main" ]
     paths: *cpp-paths
@@ -23,7 +26,7 @@ on:
 jobs:
   cuda:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,7 +41,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libboost-dev libboost-atomic-dev
+          sudo apt-get install -y libboost-dev libboost-atomic-dev python3-dev
 
       - name: Configure and build (compile-only)
         run: |
@@ -47,9 +50,16 @@ jobs:
             cuda_test_clustering cuda_test_batched_clustering \
             cuda_test_mahalanobis cuda_test_convolutional_kernels
 
+      - name: Compile the Python bindings (compile-only)
+        run: |
+          # without a GPU the "native" architecture can't be detected
+          cmake -S . -B build-python -DBUILD_PYTHON=ON -DBUILD_TESTING=OFF \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=75
+          cmake --build build-python --parallel 2 --target CLUE_GPU_CUDA
+
   hip:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,7 +81,7 @@ jobs:
           printf 'Package: *\nPin: release o=repo.radeon.com\nPin-Priority: 600\n' \
             | sudo tee /etc/apt/preferences.d/rocm-pin-600
           sudo apt-get update
-          sudo apt-get install -y hip-dev rocm-hip-libraries rocthrust-dev libboost-dev libboost-atomic-dev
+          sudo apt-get install -y hip-dev rocm-hip-libraries rocthrust-dev libboost-dev libboost-atomic-dev python3-dev
 
       - name: Configure and build (compile-only)
         run: |
@@ -80,3 +90,13 @@ jobs:
           cmake --build build --parallel 2 --target \
             hip_test_clustering hip_test_batched_clustering \
             hip_test_mahalanobis hip_test_convolutional_kernels
+
+      - name: Compile the Python bindings (compile-only)
+        env:
+          # without a GPU hipcc can't detect the architecture to compile for
+          HIPCC_COMPILE_FLAGS_APPEND: --offload-arch=gfx90a
+        run: |
+          export PATH=/opt/rocm/bin:$PATH
+          cmake -S . -B build-python -DBUILD_PYTHON=ON -DBUILD_TESTING=OFF \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_HIP_ARCHITECTURES=gfx90a
+          cmake --build build-python --parallel 2 --target CLUE_GPU_HIP

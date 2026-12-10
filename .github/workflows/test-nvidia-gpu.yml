@@ -7,6 +7,9 @@ on:
       - "**/CMakeLists.txt"
       - "**/*.cmake"
       - "cmake/**"
+      - "CLUEstering/**"
+      - "tests/*.py"
+      - ".github/workflows/test-nvidia-gpu.yml"
 
 jobs:
   run-tests:
@@ -17,8 +20,6 @@ jobs:
         # version for which CMake knows how to enable C++23 (CUDA 13.1 now)
         # cxx_standard: [20, 23]
         cxx_standard: [20]
-        # "system" is the container's default gcc. gcc-toolset-15 is the newest
-        # gcc supported by nvcc as host compiler (CUDA 13.1 rejects gcc 16)
         compiler: [system, gcc-toolset-15]
         runner:
           - cms-patatrack-h100
@@ -55,3 +56,30 @@ jobs:
           ctest --test-dir build -N -R '^cuda_' | grep -Eq 'Total Tests: [1-9]' \
             || { echo "::error::No CUDA tests were configured"; exit 1; }
           ctest --test-dir build --output-on-failure
+
+      - name: Install Python
+        run: sudo dnf install -y python3.12 python3.12-devel python3.12-pip
+
+      - name: Compile and test the Python interface
+        working-directory: ${{ github.workspace }}
+        run: |
+          if [ "${{ matrix.compiler }}" != "system" ]; then
+            source /opt/rh/${{ matrix.compiler }}/enable
+          fi
+          python3.12 -m venv /tmp/venv
+          source /tmp/venv/bin/activate
+          # CuPy tests the clustering of arrays already on the GPU, through DLPack
+          python -m pip install nanobind pytest scikit-learn pandas matplotlib cupy-cuda13x
+          # nanobind from pip, because the checkout has no submodules
+          cmake -S . -B build-python -DBUILD_PYTHON=ON -DCLUE_USE_SYSTEM_NANOBIND=ON -DBUILD_TESTING=OFF \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=${{ matrix.cxx_standard }} \
+            -DPython_EXECUTABLE=$(which python) \
+            -DCMAKE_HIP_COMPILER=NOTFOUND  # the container also has ROCm: skip its module
+          cmake --build build-python --parallel $(getconf _NPROCESSORS_ONLN)
+          cd tests
+          # the CUDA module is skipped silently if it can't be compiled or loaded:
+          # make sure that it is available to the tests
+          python -c "import sys; sys.path.insert(1, '../CLUEstering/'); \
+            import CLUEstering as clue; assert clue.is_cuda_available(), clue.backends" \
+            || { echo "::error::The CUDA backend is not available in Python"; exit 1; }
+          python -m pytest . -rs
