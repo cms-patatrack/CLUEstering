@@ -3,6 +3,7 @@ scikit-learn compatible estimator for the CLUEstering algorithm.
 """
 
 from numbers import Integral, Real
+from typing import NamedTuple, Optional
 
 import numpy as np
 from sklearn.base import BaseEstimator, ClusterMixin
@@ -21,6 +22,9 @@ except ImportError:
 
 # keep in sync with the dimensions compiled in BindingModules/Run.hpp
 _MAX_FEATURES = 4
+
+# DLPack device types of the GPU backends: kDLCUDA and kDLROCM
+_DLPACK_GPU_BACKENDS = {2: "gpu cuda", 10: "gpu hip"}
 
 _BACKEND_MODULES = {
     "cpu serial": lambda: cpu_serial,
@@ -150,11 +154,16 @@ class CLUEstering(ClusterMixin, BaseEstimator):
 
         :param X: Coordinates of the points. The clustering runs in single precision: a float32
             array in Fortran order (``np.asfortranarray``) is used without copies, otherwise it
-            is converted with one copy.
+            is converted with one copy. X can also be an array in the memory of a GPU, such as a
+            CuPy array or a PyTorch tensor, which is read through DLPack without copying it to
+            the host. It is then clustered on its own device, with the ``"gpu cuda"`` or
+            ``"gpu hip"`` backend, and the fitted attributes are NumPy arrays on the host.
         :type X: array-like of shape (n_samples, n_features)
         :param y: Ignored, present for API consistency.
         :param sample_weight: Weight of each point. If None, all the points have weight 1.
-            A contiguous float32 array is used without copies.
+            A contiguous float32 array is used without copies. If X is on a GPU, the weights
+            can also be on the same GPU, and are then not checked for negative or non-finite
+            values.
         :type sample_weight: array-like of shape (n_samples,) or None
         :param sample_sizes: Sizes of independent samples stored one after the other in X,
             which are clustered separately in a single call (batched clustering). If None,
@@ -164,6 +173,10 @@ class CLUEstering(ClusterMixin, BaseEstimator):
         :returns: The fitted estimator.
         :rtype: CLUEstering
         """
+        gpu = _gpu_device(X)
+        if gpu is not None:
+            return self._fit_gpu(X, *gpu, sample_weight, sample_sizes)
+
         # The bindings use the coordinates in place as a structure of arrays, which is the Fortran
         # order of X, so a float32 Fortran-ordered X is not copied. The kernels and the metrics are
         # bound only for float, so the clustering runs in single precision.
@@ -171,6 +184,79 @@ class CLUEstering(ClusterMixin, BaseEstimator):
         n_samples, n_features = X.shape
         dtype = X.dtype.type
         weights = self._check_sample_weight(sample_weight, n_samples, dtype)
+        params = self._check_params(n_samples, n_features, sample_sizes)
+        module = self._get_backend_module()
+
+        labels, rho, delta, nearest_higher = _make_outputs(n_samples)
+        module.mainRunSeparate(*params.thresholds,
+                               params.wrapped,
+                               X,
+                               weights,
+                               labels,
+                               rho,
+                               delta,
+                               nearest_higher,
+                               params.kernel,
+                               params.sizes,
+                               int(self.device_id),
+                               params.metric,
+                               params.merge_threshold)
+        self._store_results(labels, rho, delta, nearest_higher)
+        return self
+
+    def _fit_gpu(self, X, backend, device_id, sample_weight, sample_sizes):
+        """
+        Cluster the points of an array in the memory of a GPU, without copying it to the host.
+        """
+        shape = tuple(X.shape)
+        if len(shape) != 2:
+            raise ValueError(f"Expected a 2D array, got an array with {len(shape)} dimensions.")
+        n_samples, n_features = shape
+        if n_samples < 1 or n_features < 1:
+            raise ValueError(f"X must contain at least one sample and one feature, "
+                             f"got shape {shape}.")
+        params = self._check_params(n_samples, n_features, sample_sizes)
+        gpu_name = backend.split()[1].upper()
+        if self.backend is not None:
+            _validate_backend(self.backend)
+            if self.backend != backend:
+                raise ValueError(f"X is in the memory of a {gpu_name} GPU, which needs the "
+                                 f"{backend!r} backend, but backend is {self.backend!r}. Use "
+                                 f"backend={backend!r} or None, or copy X to the host.")
+        if self.device_id != device_id:
+            raise ValueError(f"X is on the {gpu_name} device {device_id}, but device_id is "
+                             f"{self.device_id}.")
+        _check_backend_available(backend)
+
+        # weights on the GPU are passed as they are and checked by the bindings
+        weights = sample_weight
+        if sample_weight is not None and _gpu_device(sample_weight) is None:
+            weights = self._check_sample_weight(sample_weight, n_samples, np.float32)
+
+        labels, rho, delta, nearest_higher = _make_outputs(n_samples)
+        _BACKEND_MODULES[backend]().mainRunDevice(*params.thresholds,
+                                                  params.wrapped,
+                                                  X,
+                                                  weights,
+                                                  labels,
+                                                  rho,
+                                                  delta,
+                                                  nearest_higher,
+                                                  params.kernel,
+                                                  params.sizes,
+                                                  params.metric,
+                                                  params.merge_threshold)
+        # set by validate_data for the host arrays
+        self.n_features_in_ = n_features
+        if hasattr(self, "feature_names_in_"):
+            del self.feature_names_in_
+        self._store_results(labels, rho, delta, nearest_higher)
+        return self
+
+    def _check_params(self, n_samples, n_features, sample_sizes):
+        """
+        Check the parameters of the estimator and convert them to the arguments of the bindings.
+        """
         if n_features > _MAX_FEATURES:
             raise ValueError(f"CLUEstering supports up to {_MAX_FEATURES} features, "
                              f"got {n_features}.")
@@ -191,39 +277,25 @@ class CLUEstering(ClusterMixin, BaseEstimator):
         sizes = self._check_sample_sizes(sample_sizes, n_samples)
         if merge_threshold is not None and sizes is not None:
             raise ValueError("merge_threshold is not supported with sample_sizes.")
-        module = self._get_backend_module()
         if not isinstance(self.device_id, Integral) or self.device_id < 0:
             raise ValueError(f"device_id must be a non-negative integer, got {self.device_id!r}.")
 
-        labels = np.zeros(n_samples, dtype=np.int32)
-        rho = np.empty(n_samples, dtype=dtype)
-        delta = np.empty(n_samples, dtype=dtype)
-        nearest_higher = np.empty(n_samples, dtype=np.int32)
+        dtype = np.float32
+        return _Params(thresholds=(dtype(density_radius), dtype(min_density),
+                                   dtype(outlier_distance), dtype(seeding_distance)),
+                       merge_threshold=None if merge_threshold is None else dtype(merge_threshold),
+                       kernel=kernel,
+                       metric=metric,
+                       wrapped=wrapped,
+                       sizes=sizes)
 
-        module.mainRunSeparate(dtype(density_radius),
-                               dtype(min_density),
-                               dtype(outlier_distance),
-                               dtype(seeding_distance),
-                               wrapped,
-                               X,
-                               weights,
-                               labels,
-                               rho,
-                               delta,
-                               nearest_higher,
-                               kernel,
-                               sizes,
-                               int(self.device_id),
-                               metric,
-                               None if merge_threshold is None else dtype(merge_threshold))
-
+    def _store_results(self, labels, rho, delta, nearest_higher):
         self.labels_ = _canonical_labels(labels)
         self.n_clusters_ = int(self.labels_.max()) + 1
         self.rho_ = rho
         self.delta_ = delta
         self.nearest_higher_ = nearest_higher
         self.seed_indices_ = _seed_indices(self.labels_, rho, nearest_higher)
-        return self
 
     def fit_predict(self, X, y=None, sample_weight=None, sample_sizes=None):
         """
@@ -344,6 +416,45 @@ class CLUEstering(ClusterMixin, BaseEstimator):
         _validate_backend(backend)
         _check_backend_available(backend)
         return _BACKEND_MODULES[backend]()
+
+
+class _Params(NamedTuple):
+    """
+    Parameters of the estimator, converted to the arguments of the bindings.
+    """
+    thresholds: tuple
+    merge_threshold: Optional[np.float32]
+    kernel: object
+    metric: object
+    wrapped: list
+    sizes: Optional[np.ndarray]
+
+
+def _make_outputs(n_samples):
+    """
+    Arrays written by the bindings: the cluster index, the density, the distance to the nearest
+    higher and the nearest higher of each point.
+    """
+    return (np.zeros(n_samples, dtype=np.int32),
+            np.empty(n_samples, dtype=np.float32),
+            np.empty(n_samples, dtype=np.float32),
+            np.empty(n_samples, dtype=np.int32))
+
+
+def _gpu_device(array):
+    """
+    Backend and index of the GPU whose memory contains the array, or None if the array is not
+    in the memory of a GPU supported by the bindings.
+
+    The device is read through the DLPack protocol, so that any library that implements it (e.g.
+    CuPy or PyTorch) is supported without importing it.
+    """
+    dlpack_device = getattr(array, "__dlpack_device__", None)
+    if dlpack_device is None:
+        return None
+    device_type, device_id = dlpack_device()
+    backend = _DLPACK_GPU_BACKENDS.get(int(device_type))
+    return None if backend is None else (backend, int(device_id))
 
 
 def _seed_indices(labels, rho, nearest_higher):

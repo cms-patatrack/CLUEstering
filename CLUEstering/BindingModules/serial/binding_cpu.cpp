@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../Run.hpp"
+#include "../RunDevice.hpp"
 
 #include <nanobind/nanobind.h>
 
@@ -26,5 +27,6 @@ namespace clue::alpaka_serial_sync {
     m.def("mainRun", &mainRun<double, clue::GaussianKernel>);
 
     defMainRunSeparate(m);
+    defMainRunDevice(m);
   }
 };  // namespace clue::alpaka_serial_sync

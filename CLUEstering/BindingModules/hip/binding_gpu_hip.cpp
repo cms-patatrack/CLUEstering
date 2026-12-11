@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../Run.hpp"
+#include "../RunDevice.hpp"
 
 #include <nanobind/nanobind.h>
 
@@ -31,5 +32,6 @@ namespace clue::alpaka_rocm_async {
     m.def("mainRun", &mainRun<double, clue::GaussianKernel>);
 
     defMainRunSeparate(m);
+    defMainRunDevice(m);
   }
 };  // namespace clue::alpaka_rocm_async
