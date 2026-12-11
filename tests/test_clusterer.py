@@ -118,3 +118,24 @@ def test_clusterer_properties(dataset):
         assert cluster_size == len(cluster_points[i])
     output_df = c.output_df
     assert output_df.shape == (999, 1)
+
+
+def test_run_clue_before_read_data():
+    '''
+    Test that running the clustering before reading the data raises a clear error
+    '''
+    c = clue.clusterer(21., 10., 21.)
+    with pytest.raises(RuntimeError, match="Call read_data before run_clue"):
+        c.run_clue()
+
+
+def test_cluster_plotter_before_run_clue(dataset):
+    '''
+    Test that plotting the clusters before running the clustering raises a clear error
+    '''
+    c = clue.clusterer(21., 10., 21.)
+    with pytest.raises(RuntimeError, match="Call run_clue before cluster_plotter"):
+        c.cluster_plotter()
+    c.read_data(dataset)
+    with pytest.raises(RuntimeError, match="Call run_clue before cluster_plotter"):
+        c.cluster_plotter()

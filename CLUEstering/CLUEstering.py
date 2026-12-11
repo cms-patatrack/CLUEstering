@@ -724,6 +724,14 @@ class clusterer:
         return np.ascontiguousarray(coords, dtype=type(self.clust_data.coords[0][0]))
 
 
+    def _check_data_read(self, method: str) -> None:
+        if self.clust_data is None:
+            raise RuntimeError(f"No data to cluster. Call read_data before {method}.")
+
+    def _check_clustered(self, method: str) -> None:
+        if self.clust_prop is None:
+            raise RuntimeError(f"The points are not clustered yet. Call run_clue before {method}.")
+
     def run_clue(self,
                  backend: Union[str, None] = None,
                  batch_sample_sizes: Union[np.ndarray, None] = None,
@@ -746,6 +754,7 @@ class clusterer:
 
         :raises ValueError: If the backend is not valid.
         :raises RuntimeError: If the backend is valid but not compiled into the library.
+        :raises RuntimeError: If read_data has not been called yet.
 
         :returns: None
         """
@@ -754,6 +763,7 @@ class clusterer:
 
         _validate_backend(backend)
         _check_backend_available(backend)
+        self._check_data_read("run_clue")
         if verbose:
             print(f'Running CLUEstering with backend: {backend}')
 
@@ -1162,9 +1172,12 @@ class clusterer:
         :param kwargs: Optional functions for converting coordinates.
         :type kwargs: dict
 
+        :raises RuntimeError: If run_clue has not been called yet.
+
         :return: None
         :rtype: None
         """
+        self._check_clustered("cluster_plotter")
 
         if self.clust_data.n_dim == 1:
             data = {'x0': self.coords[0],
