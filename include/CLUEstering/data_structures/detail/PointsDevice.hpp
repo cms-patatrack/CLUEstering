@@ -59,6 +59,9 @@ inline PointsDevice<Ndim, TData, TDev>::PointsDevice(TQueue& queue,
           queue, 3 * n_points * sizeof(value_type), allocator)},
       m_view{},
       m_size{n_points} {
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size(
+      "points", buffer.size(), ((Ndim + 1) * sizeof(value_type) + sizeof(int)) * n);
   soa::device::partitionSoAView(m_view, m_buffer.data(), buffer.data(), n_points);
 }
 
@@ -73,6 +76,9 @@ inline PointsDevice<Ndim, TData, TDev>::PointsDevice(TQueue& queue,
           queue, 3 * n_points * sizeof(value_type), allocator)},
       m_view{},
       m_size{n_points} {
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size("input", input.size(), (Ndim + 1) * n);
+  internal::check_buffer_size("output", output.size(), n);
   soa::device::partitionSoAView(m_view, m_buffer.data(), n_points, input, output);
 }
 
@@ -88,6 +94,10 @@ inline PointsDevice<Ndim, TData, TDev>::PointsDevice(TQueue& queue,
           queue, 3 * n_points * sizeof(value_type), allocator)},
       m_view{},
       m_size{n_points} {
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size("coordinates", coordinates.size(), Ndim * n);
+  internal::check_buffer_size("weights", weights.size(), n);
+  internal::check_buffer_size("output", output.size(), n);
   soa::device::partitionSoAView(m_view, m_buffer.data(), n_points, coordinates, weights, output);
 }
 

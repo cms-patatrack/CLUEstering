@@ -15,11 +15,22 @@
 #include <stdexcept>
 #include <ranges>
 #include <span>
+#include <string>
 #include <type_traits>
 
 CLUE_NAMESPACE_BEGIN
 
 namespace internal {
+
+  // Throws std::invalid_argument if an external buffer is too small for the declared number of points
+  inline void check_buffer_size(const char* name, std::size_t size, std::size_t required) {
+    if (size < required) {
+      throw std::invalid_argument(std::string("The ") + name + " buffer has size " +
+                                  std::to_string(size) + ", but at least " +
+                                  std::to_string(required) +
+                                  " is needed for the declared number of points");
+    }
+  }
 
   template <typename TPoints>
   struct points_interface {

@@ -316,6 +316,63 @@ TEST_CASE("Test constructor throwing conditions") {
   CHECK_THROWS(clue::PointsDevice<2>(queue, -5));
 }
 
+TEST_CASE("Test constructors with external buffers that are too small") {
+  auto queue = clue::get_queue(0u);
+  const auto size = 100u;
+  const auto bytes = clue::soa::host::computeSoASize<2, float>(size);
+  auto buffer = alpaka::allocAsyncBuf<std::byte>(queue, bytes);
+  auto input = alpaka::allocAsyncBuf<float>(queue, 3 * size);
+  auto coords = alpaka::allocAsyncBuf<float>(queue, 2 * size);
+  auto weights = alpaka::allocAsyncBuf<float>(queue, size);
+  auto output = alpaka::allocAsyncBuf<int>(queue, size);
+
+  SUBCASE("Whole buffer") {
+    CHECK_NOTHROW(clue::PointsDevice<2>(queue, size, std::span(buffer.data(), bytes)));
+    CHECK_THROWS_AS(clue::PointsDevice<2>(queue, size, std::span(buffer.data(), bytes - 1)),
+                    std::invalid_argument);
+  }
+
+  SUBCASE("Input and output buffers") {
+    CHECK_NOTHROW(clue::PointsDevice<2>(
+        queue, size, std::span(input.data(), 3 * size), std::span(output.data(), size)));
+    CHECK_THROWS_AS(
+        clue::PointsDevice<2>(
+            queue, size, std::span(input.data(), 3 * size - 1), std::span(output.data(), size)),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        clue::PointsDevice<2>(
+            queue, size, std::span(input.data(), 3 * size), std::span(output.data(), size - 1)),
+        std::invalid_argument);
+  }
+
+  SUBCASE("Coordinates, weights and output buffers") {
+    CHECK_NOTHROW(clue::PointsDevice<2>(queue,
+                                        size,
+                                        std::span(coords.data(), 2 * size),
+                                        std::span(weights.data(), size),
+                                        std::span(output.data(), size)));
+    CHECK_THROWS_WITH_AS(clue::PointsDevice<2>(queue,
+                                               size,
+                                               std::span(coords.data(), 2 * size - 1),
+                                               std::span(weights.data(), size),
+                                               std::span(output.data(), size)),
+                         doctest::Contains("coordinates"),
+                         std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsDevice<2>(queue,
+                                          size,
+                                          std::span(coords.data(), 2 * size),
+                                          std::span(weights.data(), size - 1),
+                                          std::span(output.data(), size)),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsDevice<2>(queue,
+                                          size,
+                                          std::span(coords.data(), 2 * size),
+                                          std::span(weights.data(), size),
+                                          std::span(output.data(), size - 1)),
+                    std::invalid_argument);
+  }
+}
+
 TEST_CASE("Test coordinate getter throwing conditions") {
   SUBCASE("Const points") {
     const uint32_t size = 1000;

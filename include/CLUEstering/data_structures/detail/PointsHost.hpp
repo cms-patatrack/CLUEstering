@@ -41,6 +41,9 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            int32_t n_points,
                                            std::span<std::byte> buffer)
     : m_view{}, m_size{n_points} {
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size(
+      "points", buffer.size(), ((Ndim + 1) * sizeof(value_type) + sizeof(int)) * n);
   soa::host::partitionSoAView(m_view, buffer.data(), n_points);
 }
 
@@ -51,6 +54,9 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            std::span<element_type> input,
                                            std::span<int> output)
     : m_view{}, m_size{n_points} {
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size("input", input.size(), (Ndim + 1) * n);
+  internal::check_buffer_size("output", output.size(), n);
   soa::host::partitionSoAView(m_view, n_points, input, output);
 }
 
@@ -62,6 +68,10 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            std::span<element_type> weights,
                                            std::span<int> output)
     : m_view{}, m_size{n_points} {
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size("coordinates", coordinates.size(), Ndim * n);
+  internal::check_buffer_size("weights", weights.size(), n);
+  internal::check_buffer_size("output", output.size(), n);
   soa::host::partitionSoAView(m_view, n_points, coordinates, weights, output);
 }
 
@@ -72,6 +82,9 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            int32_t n_points,
                                            TBuffers&&... buffers)
     : m_view{}, m_size{n_points} {
+  (internal::check_buffer_size(
+       "external", std::ranges::size(buffers), static_cast<std::size_t>(n_points)),
+   ...);
   soa::host::partitionSoAView(m_view, n_points, std::forward<TBuffers>(buffers)...);
 }
 

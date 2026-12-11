@@ -497,6 +497,57 @@ TEST_CASE("Test constructor throwing conditions") {
   CHECK_THROWS(clue::PointsHost<2>(queue, -5));
 }
 
+TEST_CASE("Test constructors with external buffers that are too small") {
+  auto queue = clue::get_queue(0u);
+  const auto size = 100u;
+  std::vector<float> input(3 * size), coords(2 * size), weights(size), x0(size), x1(size);
+  std::vector<int> output(size);
+
+  SUBCASE("Whole buffer") {
+    std::vector<std::byte> buffer(clue::soa::host::computeSoASize<2, float>(size));
+    CHECK_NOTHROW(clue::PointsHost<2>(queue, size, std::span(buffer)));
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue, size, std::span(buffer.data(), buffer.size() - 1)),
+                    std::invalid_argument);
+  }
+
+  SUBCASE("Input and output buffers") {
+    CHECK_NOTHROW(clue::PointsHost<2>(queue, size, std::span(input), std::span(output)));
+    CHECK_THROWS_AS(
+        clue::PointsHost<2>(queue, size, std::span(input.data(), 3 * size - 1), std::span(output)),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        clue::PointsHost<2>(queue, size, std::span(input), std::span(output.data(), size - 1)),
+        std::invalid_argument);
+  }
+
+  SUBCASE("Coordinates, weights and output buffers") {
+    CHECK_NOTHROW(
+        clue::PointsHost<2>(queue, size, std::span(coords), std::span(weights), std::span(output)));
+    CHECK_THROWS_WITH_AS(clue::PointsHost<2>(queue,
+                                             size,
+                                             std::span(coords.data(), 2 * size - 1),
+                                             std::span(weights),
+                                             std::span(output)),
+                         doctest::Contains("coordinates"),
+                         std::invalid_argument);
+    CHECK_THROWS_AS(
+        clue::PointsHost<2>(
+            queue, size, std::span(coords), std::span(weights.data(), size - 1), std::span(output)),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        clue::PointsHost<2>(
+            queue, size, std::span(coords), std::span(weights), std::span(output.data(), size - 1)),
+        std::invalid_argument);
+  }
+
+  SUBCASE("One buffer per coordinate") {
+    CHECK_NOTHROW(clue::PointsHost<2>(queue, size, x0, x1, weights, output));
+    x1.pop_back();
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue, size, x0, x1, weights, output),
+                    std::invalid_argument);
+  }
+}
+
 TEST_CASE("Test coordinate getter throwing conditions") {
   SUBCASE("Non-const points") {
     const uint32_t size = 1000;

@@ -75,6 +75,7 @@ public:
   /// @param queue The queue to use for memory allocation
   /// @param n_points The number of points
   /// @param buffer The pre-allocated buffer to use for the points data
+  /// @throws std::invalid_argument If a buffer is smaller than needed for n_points points
   template <concepts::queue TQueue>
   PointsHost(TQueue& queue, int32_t n_points, std::span<std::byte> buffer);
 
@@ -85,6 +86,7 @@ public:
   /// @param input_buffer The pre-allocated buffer containing interleaved coordinates and weights
   /// @param output_buffer The pre-allocated buffer to store the cluster indexes
   /// @note The input buffer must contain the coordinates and weights in an SoA format
+  /// @throws std::invalid_argument If a buffer is smaller than needed for n_points points
   template <concepts::queue TQueue>
   PointsHost(TQueue& queue, int32_t n_points, std::span<element_type> input, std::span<int> output);
 
@@ -96,6 +98,7 @@ public:
   /// @param weights The pre-allocated buffer containing the weights
   /// @param output The pre-allocated buffer to store the cluster indexes
   /// @note The coordinates buffer must have a size of n_points * Ndim
+  /// @throws std::invalid_argument If a buffer is smaller than needed for n_points points
   template <concepts::queue TQueue>
   PointsHost(TQueue& queue,
              int32_t n_points,
@@ -108,6 +111,7 @@ public:
   /// @param queue The queue to use for memory allocation
   /// @param n_points The number of points
   /// @param buffers The pre-allocated buffers to use for the points data
+  /// @throws std::invalid_argument If a buffer is smaller than needed for n_points points
   template <concepts::queue TQueue, std::ranges::contiguous_range... TBuffers>
     requires(sizeof...(TBuffers) == Ndim + 2 and Ndim > 1)
   PointsHost(TQueue& queue, int32_t n_points, TBuffers&&... buffers);

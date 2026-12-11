@@ -84,6 +84,7 @@ public:
   /// @param buffer The buffer to use for the points
   /// @param allocator The allocator to use for the internal buffers of the algorithm. The
   /// buffers provided by the user are not allocated through it
+  /// @throws std::invalid_argument If a buffer is smaller than needed for n_points points
   template <concepts::queue TQueue, concepts::allocator TAllocator = DefaultAllocator>
   PointsDevice(TQueue& queue,
                std::int32_t n_points,
@@ -99,6 +100,7 @@ public:
   /// @param allocator The allocator to use for the internal buffers of the algorithm. The
   /// buffers provided by the user are not allocated through it
   /// @note The input buffer must contain the coordinates and weights in an SoA format
+  /// @throws std::invalid_argument If a buffer is smaller than needed for n_points points
   template <concepts::queue TQueue, concepts::allocator TAllocator = DefaultAllocator>
   PointsDevice(TQueue& queue,
                std::int32_t n_points,
@@ -117,6 +119,7 @@ public:
   /// @param allocator The allocator to use for the internal buffers of the algorithm. The
   /// buffers provided by the user are not allocated through it
   /// @note The coordinates buffer must have a size of n_points * Ndim
+  /// @throws std::invalid_argument If a buffer is smaller than needed for n_points points
   template <concepts::queue TQueue, concepts::allocator TAllocator = DefaultAllocator>
   PointsDevice(TQueue& queue,
                std::int32_t n_points,
