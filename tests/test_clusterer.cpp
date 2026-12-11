@@ -3,6 +3,7 @@
 #include "CLUEstering/utils/validation.hpp"
 
 #include <cmath>
+#include <limits>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -70,4 +71,47 @@ TEST_CASE("Test make_clusters with host and device points of different sizes") {
 TEST_CASE("Test Clusterer constructors with invalid parameters") {
   CHECK_THROWS(clue::Clusterer<2>(-1.f, 10.f));
   CHECK_THROWS(clue::Clusterer<2>(1.f, -10.f));
+  CHECK_THROWS(clue::Clusterer<2>(0.f, 10.f));
+  CHECK_NOTHROW(clue::Clusterer<2>(1.f, 0.f));
+  CHECK_THROWS_WITH_AS(
+      clue::Clusterer<2>(1.f, -10.f), doctest::Contains("min_density"), std::invalid_argument);
+}
+
+TEST_CASE("Test Clusterer with non-finite parameters") {
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const float inf = std::numeric_limits<float>::infinity();
+
+  SUBCASE("Constructor") {
+    for (const float value : {nan, inf, -inf}) {
+      CHECK_THROWS_AS(clue::Clusterer<2>(value, 10.f), std::invalid_argument);
+      CHECK_THROWS_AS(clue::Clusterer<2>(1.f, value), std::invalid_argument);
+      CHECK_THROWS_AS(clue::Clusterer<2>(1.f, 10.f, value), std::invalid_argument);
+      CHECK_THROWS_AS(clue::Clusterer<2>(1.f, 10.f, 1.f, value), std::invalid_argument);
+    }
+  }
+
+  SUBCASE("setParameters") {
+    clue::Clusterer<2> algo(1.f, 10.f);
+    for (const float value : {nan, inf, -inf}) {
+      CHECK_THROWS_AS(algo.setParameters(value, 10.f), std::invalid_argument);
+      CHECK_THROWS_AS(algo.setParameters(1.f, value), std::invalid_argument);
+      CHECK_THROWS_AS(algo.setParameters(1.f, 10.f, value), std::invalid_argument);
+      CHECK_THROWS_AS(algo.setParameters(1.f, 10.f, 1.f, value), std::invalid_argument);
+    }
+  }
+}
+
+TEST_CASE("Test that a failed setParameters keeps the previous parameters") {
+  const auto device = clue::get_device(0u);
+  clue::Queue queue(device);
+
+  const auto test_file_path = std::string(TEST_DATA_DIR) + "/data_32768.csv";
+  clue::PointsHost<2> h_points = clue::read_csv<2, float>(queue, test_file_path);
+
+  clue::Clusterer<2> algo(1.3f, 10.f, 1.3f);
+  CHECK_THROWS_AS(algo.setParameters(std::numeric_limits<float>::quiet_NaN(), 10.f),
+                  std::invalid_argument);
+  algo.make_clusters(queue, h_points);
+
+  CHECK(clue::silhouette(h_points) >= 0.9f);
 }
