@@ -7,6 +7,7 @@
 #include <random>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -125,6 +126,99 @@ namespace {
     return differing;
   }
 
+  // The keys (bin offsets) and the filled values of a device association map, on the host
+  template <typename TMap>
+  std::pair<std::vector<int32_t>, std::vector<int32_t>> map_to_host(clue::Queue& queue,
+                                                                    const TMap& map) {
+    const auto extents = map.extents();
+    const auto containers = map.extract();
+    std::vector<int32_t> keys(extents.keys + 1);
+    alpaka::memcpy(queue,
+                   alpaka::createView(clue::host, keys.data(), keys.size()),
+                   alpaka::createView(alpaka::getDev(queue), containers.keys.data(), keys.size()));
+    alpaka::wait(queue);
+    std::vector<int32_t> values(keys.back());
+    if (!values.empty()) {
+      alpaka::memcpy(
+          queue,
+          alpaka::createView(clue::host, values.data(), values.size()),
+          alpaka::createView(alpaka::getDev(queue), containers.values.data(), values.size()));
+      alpaka::wait(queue);
+    }
+    return {keys, values};
+  }
+
+  // Clusters a few points and returns the nearest higher, the seed flags and the cluster indexes
+  struct Small {
+    std::vector<int> nearest_higher;
+    std::vector<std::int32_t> is_seed;
+    std::vector<int> cluster_index;
+  };
+
+  template <typename TClusterer>
+  Small cluster_small(clue::Queue& queue,
+                      TClusterer& algo,
+                      std::vector<float> x,
+                      std::vector<float> y,
+                      std::vector<float> w,
+                      const std::vector<std::uint32_t>& tags) {
+    const auto n = static_cast<int32_t>(w.size());
+    std::vector<float> coordinates(x);
+    coordinates.insert(coordinates.end(), y.begin(), y.end());
+    std::vector<int> output(n);
+    clue::PointsHost<2> h_points(
+        queue, n, std::span<float>(coordinates), std::span<float>(w), std::span<int>(output));
+    if (!tags.empty()) {
+      h_points.set_tags(std::span<const std::uint32_t>(tags));
+    }
+    h_points.store_details();
+    h_points.store_seeds();
+    algo.make_clusters(queue, h_points);
+    return Small{to_vector(h_points.nearest_higher()),
+                 to_vector(h_points.seed_flags()),
+                 to_vector(h_points.clusterIndexes())};
+  }
+
+  // Two points at the same position with the same weight have exactly the same density. The one
+  // that ranks higher is the seed and the other one follows it.
+  template <typename TClusterer>
+  void check_density_tie(clue::Queue& queue, TClusterer& algo) {
+    const auto run = [&](const std::vector<std::uint32_t>& tags) {
+      return cluster_small(queue, algo, {0.f, 0.f}, {0.f, 0.f}, {1.f, 1.f}, tags);
+    };
+    // the higher tag wins
+    auto r = run({5u, 9u});
+    CHECK(r.is_seed == std::vector<std::int32_t>{0, 1});
+    CHECK(r.nearest_higher[0] == 1);
+    r = run({9u, 5u});
+    CHECK(r.is_seed == std::vector<std::int32_t>{1, 0});
+    CHECK(r.nearest_higher[1] == 0);
+    // with equal tags, and with no tags, the higher index wins
+    r = run({7u, 7u});
+    CHECK(r.is_seed == std::vector<std::int32_t>{0, 1});
+    CHECK(r.nearest_higher[0] == 1);
+    r = run({});
+    CHECK(r.is_seed == std::vector<std::int32_t>{0, 1});
+    CHECK(r.nearest_higher[0] == 1);
+  }
+
+  // Point 0 has two higher neighbours, 1 and 2, at the same distance and with the same density. The
+  // one that ranks higher is its nearest higher. The weights are powers of 2, so that the densities
+  // are exact for any order of the sums.
+  template <typename TClusterer>
+  void check_distance_tie(clue::Queue& queue, TClusterer& algo) {
+    const std::vector<float> x = {0.f, 1.f, -1.f, 2.25f, -2.25f};
+    const std::vector<float> y(5, 0.f);
+    const std::vector<float> w = {0.25f, 1.f, 1.f, 4.f, 4.f};
+    const auto run = [&](const std::vector<std::uint32_t>& tags) {
+      return cluster_small(queue, algo, x, y, w, tags);
+    };
+    CHECK(run({1u, 30u, 20u, 4u, 5u}).nearest_higher[0] == 1);
+    CHECK(run({1u, 20u, 30u, 4u, 5u}).nearest_higher[0] == 2);
+    CHECK(run({1u, 20u, 20u, 4u, 5u}).nearest_higher[0] == 2);
+    CHECK(run({}).nearest_higher[0] == 2);
+  }
+
 }  // namespace
 
 TEST_CASE("The reproducible mode gives the same result in every run") {
@@ -175,42 +269,95 @@ TEST_CASE("The reproducible mode gives the clustering of the default mode") {
     different_seeds += a.is_seed[i] != b.is_seed[i];
     different_outliers += (a.cluster_index[i] == -1) != (b.cluster_index[i] == -1);
   }
-  MESSAGE("seeds that differ: " << different_seeds
-                                << ", outliers that differ: " << different_outliers);
   CHECK(different_seeds <= data.n / 1000);
   CHECK(different_outliers <= data.n / 1000);
 }
 
-TEST_CASE("The default mode on this backend (information only)") {
+TEST_CASE("In the reproducible mode the clusters are numbered in the order of their seeds") {
   const auto device = clue::get_device(0u);
   clue::Queue queue(device);
   auto data = make_dataset<2>(40000, 4000);
-  clue::Clusterer<2> algo(0.3f, 5.f, 0.6f);
-  const auto reference = run_once(queue, algo, data, true);
-  // the partition of the points into clusters, independent of the numbering of the clusters
-  const auto partition = [](const Result& r) {
-    std::vector<int> first_point_of_cluster(r.cluster_index.size(), -1);
-    std::vector<int> labels(r.cluster_index.size(), -1);
-    for (auto i = 0u; i < r.cluster_index.size(); ++i) {
-      const auto c = r.cluster_index[i];
-      if (c < 0)
-        continue;
-      if (first_point_of_cluster[c] < 0)
-        first_point_of_cluster[c] = static_cast<int>(i);
-      labels[i] = first_point_of_cluster[c];
+  clue::ReproducibleClusterer<2> algo(0.3f, 5.f, 0.6f);
+  const auto r = run_once(queue, algo, data, true);
+  int next = 0;
+  for (auto i = 0; i < data.n; ++i) {
+    if (r.is_seed[i]) {
+      CHECK(r.cluster_index[i] == next);
+      ++next;
     }
-    return labels;
-  };
-  int rho = 0, nearest_higher = 0, seeds = 0, numbering = 0, clusters = 0;
-  for (auto run = 1; run < kRuns; ++run) {
-    const auto r = run_once(queue, algo, data, true);
-    rho += r.rho != reference.rho;
-    nearest_higher += r.nearest_higher != reference.nearest_higher;
-    seeds += r.is_seed != reference.is_seed;
-    numbering += r.cluster_index != reference.cluster_index;
-    clusters += partition(r) != partition(reference);
   }
-  MESSAGE("default mode, runs that differ from the first one, of "
-          << kRuns - 1 << ": rho " << rho << ", nearest higher " << nearest_higher << ", seeds "
-          << seeds << ", cluster index " << numbering << ", partition " << clusters);
+  CHECK(next > 1);
+}
+
+TEST_CASE("Exact ties are won by the tag, then by the index") {
+  const auto device = clue::get_device(0u);
+  clue::Queue queue(device);
+  clue::Clusterer<2> fast(1.5f, 0.1f, 1.5f);
+  clue::ReproducibleClusterer<2> reproducible(1.5f, 0.1f, 1.5f);
+  SUBCASE("Density tie, default mode") { check_density_tie(queue, fast); }
+  SUBCASE("Density tie, reproducible mode") { check_density_tie(queue, reproducible); }
+  SUBCASE("Distance tie, default mode") { check_distance_tie(queue, fast); }
+  SUBCASE("Distance tie, reproducible mode") { check_distance_tie(queue, reproducible); }
+  SUBCASE("Cluster numbering of the distance tie, reproducible mode") {
+    const auto r = cluster_small(queue,
+                                 reproducible,
+                                 {0.f, 1.f, -1.f, 2.25f, -2.25f},
+                                 {0.f, 0.f, 0.f, 0.f, 0.f},
+                                 {0.25f, 1.f, 1.f, 4.f, 4.f},
+                                 {});
+    CHECK(r.is_seed == std::vector<std::int32_t>{0, 0, 0, 1, 1});
+    CHECK(r.cluster_index == std::vector<int>{1, 0, 1, 0, 1});
+  }
+}
+
+TEST_CASE("The association maps of the reproducible mode are sorted and the same in every run") {
+  const auto device = clue::get_device(0u);
+  clue::Queue queue(device);
+  auto data = make_dataset<2>(40000, 4000);
+  const std::vector<uint32_t> sizes = {20000u, static_cast<uint32_t>(data.n) - 20000u};
+  clue::ReproducibleClusterer<2> algo(0.3f, 5.f, 0.6f);
+
+  using Map = std::pair<std::vector<int32_t>, std::vector<int32_t>>;
+  // the clusters of each point and the batch item of each cluster
+  const auto run = [&]() -> std::pair<Map, Map> {
+    auto coordinates = data.coordinates;
+    auto weights = data.weights;
+    std::vector<int> output(data.n);
+    clue::PointsHost<2> h_points(queue,
+                                 data.n,
+                                 std::span<float>(coordinates),
+                                 std::span<float>(weights),
+                                 std::span<int>(output));
+    h_points.set_tags(std::span<const std::uint32_t>(data.tags));
+    clue::PointsDevice<2> d_points(queue, data.n);
+    algo.make_clusters(queue, h_points, d_points, std::span<const uint32_t>(sizes));
+    auto clusters = map_to_host(queue, algo.getClusters(queue, d_points));
+    auto items = map_to_host(queue, algo.getSampleAssociations(queue, d_points));
+
+    // every bin is sorted and holds the points of its cluster
+    const auto ids = h_points.clusterIndexes();
+    const auto& [offsets, points] = clusters;
+    for (auto c = 0u; c + 1 < offsets.size(); ++c) {
+      for (auto k = offsets[c]; k < offsets[c + 1]; ++k) {
+        CHECK(ids[points[k]] == static_cast<int>(c));
+        if (k > offsets[c])
+          CHECK(points[k - 1] < points[k]);
+      }
+    }
+    const auto& [item_offsets, item_clusters] = items;
+    REQUIRE(item_offsets.size() == sizes.size() + 1);
+    for (auto e = 0u; e < sizes.size(); ++e) {
+      for (auto k = item_offsets[e]; k < item_offsets[e + 1]; ++k) {
+        if (k > item_offsets[e])
+          CHECK(item_clusters[k - 1] < item_clusters[k]);
+      }
+    }
+    return {clusters, items};
+  };
+
+  const auto reference = run();
+  CHECK(reference.first.second.size() > 0);
+  for (auto r = 1; r < kRuns; ++r) {
+    CHECK(run() == reference);
+  }
 }
