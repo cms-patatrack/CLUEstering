@@ -12,7 +12,6 @@
 #include "CLUEstering/detail/make_array.hpp"
 #include "CLUEstering/detail/concepts.hpp"
 #include "CLUEstering/internal/algorithm/scan/scan.hpp"
-#include "CLUEstering/internal/alpaka/buffer.hpp"
 #include "CLUEstering/internal/alpaka/default_allocator.hpp"
 #include "CLUEstering/internal/alpaka/work_division.hpp"
 #include "CLUEstering/internal/nostd/ceil_div.hpp"
@@ -327,17 +326,13 @@ namespace detail {
     }
   };
 
-  // Per seed: its cluster index is its rank among the seeds in point order. seed_end is the
-  // inclusive scan of is_seed.
+  // Per point: the cluster index of a seed is its rank among the seeds in point order, -1 for the
+  // other points. On input cluster_index holds the inclusive scan of is_seed.
   struct KernelRankSeeds {
     template <typename TAcc, std::size_t Ndim, std::floating_point TData>
-    ALPAKA_FN_ACC void operator()(const TAcc& acc,
-                                  PointsView<Ndim, TData> points,
-                                  const int32_t* seed_end) const {
+    ALPAKA_FN_ACC void operator()(const TAcc& acc, PointsView<Ndim, TData> points) const {
       for (auto i : alpaka::uniformElements(acc, points.size())) {
-        if (points.is_seed()[i]) {
-          points.cluster_index()[i] = seed_end[i] - 1;
-        }
+        points.cluster_index()[i] = points.is_seed()[i] ? points.cluster_index()[i] - 1 : -1;
       }
     }
   };
@@ -427,26 +422,17 @@ namespace detail {
   template <concepts::accelerator TAcc,
             concepts::queue TQueue,
             std::size_t Ndim,
-            std::floating_point TData,
-            concepts::allocator TAllocator = DefaultAllocator>
-  inline void rankSeeds(TQueue& queue,
-                        std::size_t block_size,
-                        PointsView<Ndim, TData> points,
-                        const TAllocator& allocator = TAllocator{}) {
+            std::floating_point TData>
+  inline void rankSeeds(TQueue& queue, std::size_t block_size, PointsView<Ndim, TData> points) {
     const auto npoints = static_cast<std::size_t>(points.size());
     if (npoints == 0)
       return;
-    auto seed_end = internal::alloc_device_buffer<int32_t>(queue, npoints, allocator);
     const auto* is_seed = points.is_seed().data();
-    internal::algorithm::inclusive_scan(queue, is_seed, is_seed + npoints, seed_end.data());
+    internal::algorithm::inclusive_scan(
+        queue, is_seed, is_seed + npoints, points.cluster_index().data());
     const Idx grid_size = nostd::ceil_div(npoints, block_size);
-    alpaka::exec<TAcc>(queue,
-                       clue::make_workdiv<TAcc>(grid_size, block_size),
-                       KernelRankSeeds{},
-                       points,
-                       seed_end.data());
-    // seed_end is released at the end of the scope: the kernel must have finished
-    alpaka::wait(queue);
+    alpaka::exec<TAcc>(
+        queue, clue::make_workdiv<TAcc>(grid_size, block_size), KernelRankSeeds{}, points);
   }
 
   template <concepts::accelerator TAcc,
