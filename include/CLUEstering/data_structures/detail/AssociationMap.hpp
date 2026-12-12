@@ -86,10 +86,7 @@ namespace detail {
   };
 
   // Per bin: sorts its values in increasing order, with one thread per bin and an insertion sort.
-  // The cost of a bin grows as the square of its size, so this is only for small bins, as the
-  // tiles: the measured points per non-empty tile are 2.5 on average and 47 at most for the CE-E
-  // rechits of an HGCAL event, 3.6 and 34 for its layer clusters in the trackster clustering, and
-  // 32 and 180 for the data of test_reproducible.
+  // For small bins only, as the tiles: the cost of a bin grows as the square of its size.
   struct KernelSortBins {
     template <typename TAcc>
     ALPAKA_FN_ACC void operator()(const TAcc& acc,

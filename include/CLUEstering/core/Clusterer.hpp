@@ -45,10 +45,8 @@ CLUE_NAMESPACE_BEGIN
 /// the buffers are allocated directly through alpaka.
 /// @tparam Reproducible If true, the results are bit-identical between runs on the same input and
 /// backend: the points of each tile are visited in index order, so the densities are summed in the
-/// same order, and the clusters are numbered by the order of their seeds in the points. On a
-/// Tesla T4, make_clusters on 1e5 and 1e6 points in dense and sparse blobs took between 0.99 and
-/// 1.04 times the time of the default mode. By default it is false, and the order of these steps
-/// depends on the scheduling of the threads.
+/// same order, and the clusters are numbered by the order of their seeds in the points. By default
+/// it is false, and the order of these steps depends on the scheduling of the threads.
 template <std::size_t Ndim,
           std::floating_point DataType = float,
           concepts::allocator AllocatorType = DefaultAllocator,
