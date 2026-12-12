@@ -414,7 +414,7 @@ inline AssociationMap<Device> Clusterer<Ndim, DataType, AllocatorType, Reproduci
     Queue& queue, const clue::PointsDevice<Ndim, InputType>& d_points) {
   auto clusters = clue::get_clusters(queue, d_points, m_allocator);
   if constexpr (Reproducible) {
-    clusters.template sort_bins<internal::Acc>(queue);
+    clusters.template sort_values<internal::Acc>(queue, m_allocator);
     alpaka::wait(queue);
   }
   return clusters;
@@ -499,7 +499,7 @@ Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getSampleAssociations(
   auto associations = internal::make_associator(
       queue, std::span<const std::int32_t>{cluster_to_event.data(), n_clusters}, m_allocator);
   if constexpr (Reproducible) {
-    associations.template sort_bins<internal::Acc>(queue);
+    associations.template sort_values<internal::Acc>(queue, m_allocator);
   }
   alpaka::wait(queue);
   return associations;
@@ -548,7 +548,7 @@ void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters_impl(
                                                metric,
                                                m_nclusters->data());
   if constexpr (Reproducible) {
-    detail::rankSeeds<internal::Acc>(queue, block_size, dev_points.view(), m_allocator);
+    detail::rankSeeds<internal::Acc>(queue, block_size, dev_points.view());
   }
 
   detail::assignPointsToClusters<internal::Acc>(queue, block_size, dev_points.view());
@@ -641,7 +641,7 @@ void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters_batch
                                                         max_event_size,
                                                         block_size);
   if constexpr (Reproducible) {
-    detail::rankSeeds<internal::Acc>(queue, block_size, dev_points.view(), m_allocator);
+    detail::rankSeeds<internal::Acc>(queue, block_size, dev_points.view());
   }
 
   detail::assignPointsToClusters<internal::Acc>(queue, block_size, dev_points.view());
