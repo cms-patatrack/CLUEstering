@@ -31,8 +31,9 @@ evaluate the floating point operations in a different way.
 Exact ties
 ----------
 
-In both modes, when two points have exactly the same density, or two candidate nearest highers are
-at exactly the same distance with the same density, the point with the higher tag ranks higher. When
-the points have no tags, or the same tag, the point with the higher index ranks higher. Before this
-release two points with the same density and the same tag did not rank higher than each other, so
-both could become seeds.
+In both modes, when two points have exactly the same density, the point with the higher tag ranks
+higher. When two candidate nearest highers are at exactly the same distance, the one with the higher
+density wins, and the tag decides only when the density is also the same. When the points have no
+tags, or the same tag, the point with the higher index ranks higher. Up to version 2.14.3 two points
+with the same density and the same tag did not rank higher than each other, so both could become
+seeds.
