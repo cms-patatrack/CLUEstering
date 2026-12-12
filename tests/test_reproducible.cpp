@@ -329,6 +329,7 @@ TEST_CASE("The association maps of the reproducible mode are sorted and the same
                                  std::span<float>(weights),
                                  std::span<int>(output));
     h_points.set_tags(std::span<const std::uint32_t>(data.tags));
+    h_points.store_seeds();
     clue::PointsDevice<2> d_points(queue, data.n);
     algo.make_clusters(queue, h_points, d_points, std::span<const uint32_t>(sizes));
     auto clusters = map_to_host(queue, algo.getClusters(queue, d_points));
@@ -344,14 +345,30 @@ TEST_CASE("The association maps of the reproducible mode are sorted and the same
           CHECK(points[k - 1] < points[k]);
       }
     }
+    // the clusters of batch item e are the next range of cluster indexes, and the seed of each
+    // one is a point of item e
+    const auto seed_flags = h_points.seed_flags();
+    std::vector<int32_t> seed_of_cluster(offsets.size() - 1, -1);
+    for (auto i = 0; i < data.n; ++i) {
+      if (seed_flags[i])
+        seed_of_cluster[ids[i]] = i;
+    }
     const auto& [item_offsets, item_clusters] = items;
     REQUIRE(item_offsets.size() == sizes.size() + 1);
+    int32_t next_cluster = 0;
+    int32_t first_point = 0;
     for (auto e = 0u; e < sizes.size(); ++e) {
+      const auto end_point = first_point + static_cast<int32_t>(sizes[e]);
       for (auto k = item_offsets[e]; k < item_offsets[e + 1]; ++k) {
-        if (k > item_offsets[e])
-          CHECK(item_clusters[k - 1] < item_clusters[k]);
+        CHECK(item_clusters[k] == next_cluster);
+        const auto seed = seed_of_cluster[item_clusters[k]];
+        CHECK(seed >= first_point);
+        CHECK(seed < end_point);
+        ++next_cluster;
       }
+      first_point = end_point;
     }
+    CHECK(next_cluster == static_cast<int32_t>(offsets.size() - 1));
     return {clusters, items};
   };
 
