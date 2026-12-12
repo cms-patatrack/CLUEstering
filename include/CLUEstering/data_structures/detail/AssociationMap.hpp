@@ -85,25 +85,49 @@ namespace detail {
     }
   };
 
-  // Per bin: sorts its values in increasing order, with one thread per bin and an insertion sort.
-  // For small bins only, as the tiles: the cost of a bin grows as the square of its size.
-  struct KernelSortBins {
+  // The bin b with offsets[b] <= slot < offsets[b + 1], for a slot before offsets[nbins]
+  ALPAKA_FN_ACC inline std::size_t bin_of_slot(const int32_t* offsets,
+                                               std::size_t nbins,
+                                               std::size_t slot) {
+    std::size_t lo = 0;
+    std::size_t hi = nbins;
+    while (hi - lo > 1) {
+      const auto mid = lo + (hi - lo) / 2;
+      if (static_cast<std::size_t>(offsets[mid]) <= slot)
+        lo = mid;
+      else
+        hi = mid;
+    }
+    return lo;
+  }
+
+  // Per value slot: writes its value to sorted at the position of its rank in its bin, the number
+  // of smaller values in the same bin. The values of a bin are distinct. The slots after the last
+  // bin are copied unchanged. One thread reads its whole bin, so the depth grows as the size of the
+  // largest bin and the work as the sum of the squares of the bin sizes: for small bins only.
+  struct KernelRankSortBins {
     template <typename TAcc>
     ALPAKA_FN_ACC void operator()(const TAcc& acc,
-                                  int32_t* indexes,
+                                  const int32_t* indexes,
                                   const int32_t* offsets,
-                                  std::size_t nbins) const {
-      for (auto bin : alpaka::uniformElements(acc, nbins)) {
+                                  std::size_t nbins,
+                                  std::size_t nvalues,
+                                  int32_t* sorted) const {
+      const auto filled = static_cast<std::size_t>(offsets[nbins]);
+      for (auto slot : alpaka::uniformElements(acc, nvalues)) {
+        const auto value = indexes[slot];
+        if (slot >= filled) {
+          sorted[slot] = value;
+          continue;
+        }
+        const auto bin = bin_of_slot(offsets, nbins, slot);
         const auto begin = offsets[bin];
         const auto end = offsets[bin + 1];
-        for (auto i = begin + 1; i < end; ++i) {
-          const auto value = indexes[i];
-          auto j = i;
-          for (; j > begin && indexes[j - 1] > value; --j) {
-            indexes[j] = indexes[j - 1];
-          }
-          indexes[j] = value;
+        int32_t rank = 0;
+        for (auto k = begin; k < end; ++k) {
+          rank += indexes[k] < value;
         }
+        sorted[begin + rank] = value;
       }
     }
   };
@@ -124,17 +148,8 @@ namespace detail {
           keys[slot] = std::numeric_limits<uint64_t>::max();
           continue;
         }
-        // the bin b with offsets[b] <= slot < offsets[b + 1]
-        std::size_t lo = 0;
-        std::size_t hi = nbins;
-        while (hi - lo > 1) {
-          const auto mid = lo + (hi - lo) / 2;
-          if (static_cast<std::size_t>(offsets[mid]) <= slot)
-            lo = mid;
-          else
-            hi = mid;
-        }
-        keys[slot] = (static_cast<uint64_t>(lo) << 32) | static_cast<uint32_t>(indexes[slot]);
+        const auto bin = bin_of_slot(offsets, nbins, slot);
+        keys[slot] = (static_cast<uint64_t>(bin) << 32) | static_cast<uint32_t>(indexes[slot]);
       }
     }
   };
@@ -597,14 +612,26 @@ ALPAKA_FN_HOST inline void AssociationMap<TDev>::sort_values(TQueue& queue,
 }
 
 template <concepts::device TDev>
-template <concepts::accelerator TAcc, concepts::queue TQueue>
-ALPAKA_FN_HOST inline void AssociationMap<TDev>::sort_bins(TQueue& queue) {
+template <concepts::accelerator TAcc, concepts::queue TQueue, concepts::allocator TAllocator>
+ALPAKA_FN_HOST inline void AssociationMap<TDev>::sort_bins(TQueue& queue,
+                                                           const TAllocator& allocator) {
   if (m_extents.keys == 0 || m_extents.values == 0)
     return;
+  const auto nvalues = m_extents.values;
+  auto sorted = internal::alloc_device_buffer<int32_t>(queue, nvalues, allocator);
   const auto blocksize = 256;
-  const auto workdiv = make_workdiv<TAcc>(divide_up_by(m_extents.keys, blocksize), blocksize);
-  alpaka::exec<TAcc>(
-      queue, workdiv, detail::KernelSortBins{}, m_indexes.data(), m_offsets.data(), m_extents.keys);
+  const auto workdiv = make_workdiv<TAcc>(divide_up_by(nvalues, blocksize), blocksize);
+  alpaka::exec<TAcc>(queue,
+                     workdiv,
+                     detail::KernelRankSortBins{},
+                     m_indexes.data(),
+                     m_offsets.data(),
+                     m_extents.keys,
+                     nvalues,
+                     sorted.data());
+  alpaka::memcpy(queue,
+                 alpaka::createView(alpaka::getDev(queue), m_indexes.data(), nvalues),
+                 alpaka::createView(alpaka::getDev(queue), sorted.data(), nvalues));
 }
 
 CLUE_NAMESPACE_END
