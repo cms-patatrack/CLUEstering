@@ -9,10 +9,12 @@
 #include "CLUEstering/internal/alpaka/buffer.hpp"
 #include "CLUEstering/internal/alpaka/work_division.hpp"
 #include "CLUEstering/internal/algorithm/scan/scan.hpp"
+#include "CLUEstering/internal/algorithm/sort/sort.hpp"
 
 #include <alpaka/alpaka.hpp>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <stdexcept>
 
@@ -83,8 +85,11 @@ namespace detail {
     }
   };
 
-  // Per bin: sorts its values in increasing order. The bins are small, so one thread per bin and
-  // an insertion sort are enough.
+  // Per bin: sorts its values in increasing order, with one thread per bin and an insertion sort.
+  // The cost of a bin grows as the square of its size, so this is only for small bins, as the
+  // tiles: the measured points per non-empty tile are 2.5 on average and 47 at most for the CE-E
+  // rechits of an HGCAL event, 3.6 and 34 for its layer clusters in the trackster clustering, and
+  // 32 and 180 for the data of test_reproducible.
   struct KernelSortBins {
     template <typename TAcc>
     ALPAKA_FN_ACC void operator()(const TAcc& acc,
@@ -102,6 +107,52 @@ namespace detail {
           }
           indexes[j] = value;
         }
+      }
+    }
+  };
+
+  // Per value slot: the key (bin << 32 | value) of the value in the slot, or the largest key for the
+  // slots after the last bin, so that the sort keeps them at the end.
+  struct KernelBinValueKeys {
+    template <typename TAcc>
+    ALPAKA_FN_ACC void operator()(const TAcc& acc,
+                                  const int32_t* indexes,
+                                  const int32_t* offsets,
+                                  std::size_t nbins,
+                                  std::size_t nvalues,
+                                  uint64_t* keys) const {
+      const auto filled = static_cast<std::size_t>(offsets[nbins]);
+      for (auto slot : alpaka::uniformElements(acc, nvalues)) {
+        if (slot >= filled) {
+          keys[slot] = std::numeric_limits<uint64_t>::max();
+          continue;
+        }
+        // the bin b with offsets[b] <= slot < offsets[b + 1]
+        std::size_t lo = 0;
+        std::size_t hi = nbins;
+        while (hi - lo > 1) {
+          const auto mid = lo + (hi - lo) / 2;
+          if (static_cast<std::size_t>(offsets[mid]) <= slot)
+            lo = mid;
+          else
+            hi = mid;
+        }
+        keys[slot] = (static_cast<uint64_t>(lo) << 32) | static_cast<uint32_t>(indexes[slot]);
+      }
+    }
+  };
+
+  // Per filled value slot: the value of the sorted key
+  struct KernelValuesFromKeys {
+    template <typename TAcc>
+    ALPAKA_FN_ACC void operator()(const TAcc& acc,
+                                  int32_t* indexes,
+                                  const int32_t* offsets,
+                                  std::size_t nbins,
+                                  const uint64_t* keys) const {
+      const auto filled = static_cast<std::size_t>(offsets[nbins]);
+      for (auto slot : alpaka::uniformElements(acc, filled)) {
+        indexes[slot] = static_cast<int32_t>(keys[slot] & 0xffffffffu);
       }
     }
   };
@@ -518,6 +569,34 @@ ALPAKA_FN_HOST inline void AssociationMap<TDev>::fill_batch(TQueue& queue,
                      m_extents.keys,
                      npoints);
   alpaka::wait(queue);
+}
+
+template <concepts::device TDev>
+template <concepts::accelerator TAcc, concepts::queue TQueue, concepts::allocator TAllocator>
+ALPAKA_FN_HOST inline void AssociationMap<TDev>::sort_values(TQueue& queue,
+                                                             const TAllocator& allocator) {
+  if (m_extents.keys == 0 || m_extents.values == 0)
+    return;
+  const auto nvalues = m_extents.values;
+  auto keys = internal::alloc_device_buffer<uint64_t>(queue, nvalues, allocator);
+  const auto blocksize = 256;
+  const auto workdiv = make_workdiv<TAcc>(divide_up_by(nvalues, blocksize), blocksize);
+  alpaka::exec<TAcc>(queue,
+                     workdiv,
+                     detail::KernelBinValueKeys{},
+                     m_indexes.data(),
+                     m_offsets.data(),
+                     m_extents.keys,
+                     nvalues,
+                     keys.data());
+  internal::algorithm::sort(queue, keys.data(), keys.data() + nvalues);
+  alpaka::exec<TAcc>(queue,
+                     workdiv,
+                     detail::KernelValuesFromKeys{},
+                     m_indexes.data(),
+                     m_offsets.data(),
+                     m_extents.keys,
+                     keys.data());
 }
 
 template <concepts::device TDev>
