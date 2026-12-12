@@ -43,9 +43,15 @@ CLUE_NAMESPACE_BEGIN
 /// floating-point type. By default, it is set to `float`.
 /// @tparam AllocatorType The allocator used for the internal device buffers. By default,
 /// the buffers are allocated directly through alpaka.
+/// @tparam Reproducible If true, the results are bit-identical between runs on the same input and
+/// backend: the points of each tile are visited in index order, so the densities are summed in the
+/// same order, and the clusters are numbered by the order of their seeds in the points. The extra
+/// cost is one sort of the content of each tile and one scan of the seed flags per clustering run.
+/// By default it is false, and the order of these steps depends on the scheduling of the threads.
 template <std::size_t Ndim,
           std::floating_point DataType = float,
-          concepts::allocator AllocatorType = DefaultAllocator>
+          concepts::allocator AllocatorType = DefaultAllocator,
+          bool Reproducible = false>
 class Clusterer {
 public:
   using value_type = std::remove_cvref_t<DataType>;
@@ -419,6 +425,13 @@ public:
   AssociationMap<Device> getSampleAssociations(Queue& queue,
                                                clue::PointsDevice<Ndim, InputType>& d_points);
 };
+
+/// @brief A Clusterer whose results are bit-identical between runs on the same input and backend
+///
+/// @tparam Ndim The number of dimensions of the points to cluster
+/// @tparam DataType The data type for the point coordinates and weights
+template <std::size_t Ndim, std::floating_point DataType = float>
+using ReproducibleClusterer = Clusterer<Ndim, DataType, DefaultAllocator, true>;
 
 CLUE_NAMESPACE_END
 
