@@ -102,8 +102,8 @@ namespace detail {
   }
 
   // Per value slot: writes its value to sorted at the position of its rank in its bin, the number
-  // of smaller values in the same bin. The values of a bin are distinct. The slots after the last
-  // bin are copied unchanged. One thread reads its whole bin, so the depth grows as the size of the
+  // of smaller values in the same bin. Equal values are ranked by slot, so every position is
+  // written once. The slots after the last bin are copied unchanged. One thread reads its whole bin, so the depth grows as the size of the
   // largest bin and the work as the sum of the squares of the bin sizes: for small bins only.
   struct KernelRankSortBins {
     template <typename TAcc>
@@ -125,7 +125,8 @@ namespace detail {
         const auto end = offsets[bin + 1];
         int32_t rank = 0;
         for (auto k = begin; k < end; ++k) {
-          rank += indexes[k] < value;
+          const auto other = indexes[k];
+          rank += other < value || (other == value && static_cast<std::size_t>(k) < slot);
         }
         sorted[begin + rank] = value;
       }
