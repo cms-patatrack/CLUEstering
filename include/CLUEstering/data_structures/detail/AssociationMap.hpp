@@ -83,6 +83,29 @@ namespace detail {
     }
   };
 
+  // Per bin: sorts its values in increasing order. The bins are small, so one thread per bin and
+  // an insertion sort are enough.
+  struct KernelSortBins {
+    template <typename TAcc>
+    ALPAKA_FN_ACC void operator()(const TAcc& acc,
+                                  int32_t* indexes,
+                                  const int32_t* offsets,
+                                  std::size_t nbins) const {
+      for (auto bin : alpaka::uniformElements(acc, nbins)) {
+        const auto begin = offsets[bin];
+        const auto end = offsets[bin + 1];
+        for (auto i = begin + 1; i < end; ++i) {
+          const auto value = indexes[i];
+          auto j = i;
+          for (; j > begin && indexes[j - 1] > value; --j) {
+            indexes[j] = indexes[j - 1];
+          }
+          indexes[j] = value;
+        }
+      }
+    }
+  };
+
 }  // namespace detail
 
 template <concepts::device TDev>
@@ -495,6 +518,17 @@ ALPAKA_FN_HOST inline void AssociationMap<TDev>::fill_batch(TQueue& queue,
                      m_extents.keys,
                      npoints);
   alpaka::wait(queue);
+}
+
+template <concepts::device TDev>
+template <concepts::accelerator TAcc, concepts::queue TQueue>
+ALPAKA_FN_HOST inline void AssociationMap<TDev>::sort_bins(TQueue& queue) {
+  if (m_extents.keys == 0 || m_extents.values == 0)
+    return;
+  const auto blocksize = 256;
+  const auto workdiv = make_workdiv<TAcc>(divide_up_by(m_extents.keys, blocksize), blocksize);
+  alpaka::exec<TAcc>(
+      queue, workdiv, detail::KernelSortBins{}, m_indexes.data(), m_offsets.data(), m_extents.keys);
 }
 
 CLUE_NAMESPACE_END

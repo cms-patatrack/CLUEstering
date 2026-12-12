@@ -134,6 +134,13 @@ namespace internal {
                                         allocator);
     }
 
+    // Sorts the points of each tile by index, so that the loops over a tile visit them in the same
+    // order in every run
+    template <clue::concepts::accelerator TAcc, clue::concepts::queue TQueue>
+    ALPAKA_FN_HOST void sort_tiles(TQueue& queue) {
+      m_assoc.template sort_bins<TAcc>(queue);
+    }
+
     ALPAKA_FN_HOST inline clue::device_buffer<TDev, CoordinateExtremes<Ndim, value_type>> minMax()
         const {
       return m_minmax;
