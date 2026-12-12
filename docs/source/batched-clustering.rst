@@ -163,3 +163,4 @@ Performance considerations
 - On parallel backends the order in which clusters are found is not deterministic. The numbering of
   the clusters within a batch item can therefore change from run to run, while the clusters
   themselves and their grouping by batch item do not.
+  The reproducible mode (see :doc:`reproducible-mode`) gives the same numbering in every run.

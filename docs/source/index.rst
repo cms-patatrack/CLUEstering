@@ -13,6 +13,7 @@ CLUEstering Documentation
    cluster-merging.rst
    spatial-grid.rst
    external-allocators.rst
+   reproducible-mode.rst
    cpp/index.rst
    python/index.rst
 
