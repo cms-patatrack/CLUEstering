@@ -185,6 +185,21 @@ public:
   /// @return A Containers object
   Containers extract() const;
 
+  /// @brief Sort the values of each bin in increasing order
+  ///
+  /// The device fill places the values of a bin in the order in which the threads reach an atomic
+  /// counter, which changes between runs. After this call the content of each bin does not depend
+  /// on that order. The cost does not depend on the size of the bins: one key per value, found by
+  /// a binary search on the bin offsets, and one sort of the keys on the device.
+  ///
+  /// @tparam TAcc The accelerator type
+  /// @param queue The queue on which the sorting is enqueued
+  /// @param allocator The allocator of the temporary buffer of the keys
+  template <concepts::accelerator TAcc,
+            concepts::queue TQueue,
+            concepts::allocator TAllocator = DefaultAllocator>
+  ALPAKA_FN_HOST void sort_values(TQueue& queue, const TAllocator& allocator = TAllocator{});
+
   /// @brief Get the constant view of the association map
   /// @return A const reference to the AssociationMapView
   const AssociationMapView& view() const;
@@ -234,6 +249,13 @@ private:
                                  const auto& event_offsets,
                                  std::size_t max_event_size,
                                  const TAllocator& allocator = TAllocator{});
+
+  // Sorts the values of each bin in increasing order, with one thread per value that counts the
+  // smaller values of its bin: for small bins only
+  template <concepts::accelerator TAcc,
+            concepts::queue TQueue,
+            concepts::allocator TAllocator = DefaultAllocator>
+  ALPAKA_FN_HOST void sort_bins(TQueue& queue, const TAllocator& allocator = TAllocator{});
 
   ALPAKA_FN_HOST const auto& indexes() const;
   ALPAKA_FN_HOST auto& indexes();

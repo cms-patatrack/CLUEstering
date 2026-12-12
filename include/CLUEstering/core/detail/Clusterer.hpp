@@ -71,12 +71,16 @@ namespace detail {
 
 }  // namespace detail
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
-Clusterer<Ndim, DataType, AllocatorType>::Clusterer(AllocatorType allocator,
-                                                    value_type density_radius,
-                                                    value_type min_density,
-                                                    std::optional<value_type> outlier_distance,
-                                                    std::optional<value_type> seeding_distance)
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
+Clusterer<Ndim, DataType, AllocatorType, Reproducible>::Clusterer(
+    AllocatorType allocator,
+    value_type density_radius,
+    value_type min_density,
+    std::optional<value_type> outlier_distance,
+    std::optional<value_type> seeding_distance)
     : m_density_radius{density_radius},
       m_seeding_distance{seeding_distance.value_or(density_radius)},
       m_min_density{min_density},
@@ -87,16 +91,23 @@ Clusterer<Ndim, DataType, AllocatorType>::Clusterer(AllocatorType allocator,
       m_density_radius, m_min_density, m_outlier_distance, m_seeding_distance);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
-Clusterer<Ndim, DataType, AllocatorType>::Clusterer(value_type density_radius,
-                                                    value_type min_density,
-                                                    std::optional<value_type> outlier_distance,
-                                                    std::optional<value_type> seeding_distance)
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
+Clusterer<Ndim, DataType, AllocatorType, Reproducible>::Clusterer(
+    value_type density_radius,
+    value_type min_density,
+    std::optional<value_type> outlier_distance,
+    std::optional<value_type> seeding_distance)
   requires std::default_initializable<AllocatorType>
     : Clusterer(AllocatorType{}, density_radius, min_density, outlier_distance, seeding_distance) {}
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
-void Clusterer<Ndim, DataType, AllocatorType>::setParameters(
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
+void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::setParameters(
     value_type density_radius,
     value_type min_density,
     std::optional<value_type> outlier_distance,
@@ -113,8 +124,11 @@ void Clusterer<Ndim, DataType, AllocatorType>::setParameters(
   m_min_density = min_density;
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
-void Clusterer<Ndim, DataType, AllocatorType>::setMergeThreshold(
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
+void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::setMergeThreshold(
     std::optional<value_type> merge_threshold) {
   if (merge_threshold.has_value() && !(*merge_threshold > static_cast<value_type>(0.) &&
                                        *merge_threshold <= static_cast<value_type>(1.))) {
@@ -123,9 +137,12 @@ void Clusterer<Ndim, DataType, AllocatorType>::setMergeThreshold(
   m_merge_threshold = merge_threshold;
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::ranges::contiguous_range TRange>
-void Clusterer<Ndim, DataType, AllocatorType>::setExtremes(const TRange& extremes)
+void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::setExtremes(const TRange& extremes)
   requires std::convertible_to<std::ranges::range_value_t<TRange>, std::pair<value_type, value_type>>
 {
   if (std::ranges::size(extremes) != Ndim) {
@@ -153,16 +170,23 @@ void Clusterer<Ndim, DataType, AllocatorType>::setExtremes(const TRange& extreme
   m_extremes_set = true;
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
-void Clusterer<Ndim, DataType, AllocatorType>::setExtremes(const extremes_type& extremes) {
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
+void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::setExtremes(
+    const extremes_type& extremes) {
   setExtremes(std::span{extremes});
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters(
     Queue& queue,
     clue::PointsHost<Ndim, InputType>& h_points,
     const DistanceMetric& metric,
@@ -174,11 +198,14 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
   detail::sync_results(queue, h_points, d_points);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters(
     Queue& queue,
     clue::PointsHost<Ndim, InputType>& h_points,
     clue::PointsDevice<Ndim, value_type>& dev_points,
@@ -191,11 +218,14 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
   clue::copyToHost(queue, h_points, dev_points);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters(
     Queue& queue,
     clue::PointsDevice<Ndim, InputType>& dev_points,
     const DistanceMetric& metric,
@@ -214,11 +244,14 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
   make_clusters_impl(dev_points, metric, kernel, queue);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters(
     Queue& queue,
     clue::PointsHost<Ndim, InputType>& h_points,
     clue::PointsDevice<Ndim, value_type>& dev_points,
@@ -236,11 +269,14 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
   clue::copyToHost(queue, h_points, dev_points);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters(
     Queue& queue,
     clue::PointsHost<Ndim, InputType>& h_points,
     std::span<const uint32_t> batch_item_sizes,
@@ -257,11 +293,14 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
   detail::sync_results(queue, h_points, d_points);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters(
     Queue& queue,
     clue::PointsDevice<Ndim, InputType>& dev_points,
     std::span<const uint32_t> batch_item_sizes,
@@ -275,32 +314,46 @@ inline void Clusterer<Ndim, DataType, AllocatorType>::make_clusters(
   make_clusters_batched(dev_points, batch_item_sizes, metric, kernel, queue);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::ranges::contiguous_range TRange>
   requires std::integral<std::ranges::range_value_t<TRange>>
-inline void Clusterer<Ndim, DataType, AllocatorType>::setWrappedCoordinates(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::setWrappedCoordinates(
     const TRange& wrapped_coordinates) {
   std::ranges::copy(wrapped_coordinates | std::views::take(Ndim), m_wrappedCoordinates.begin());
 }
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::integral... TArgs>
-inline void Clusterer<Ndim, DataType, AllocatorType>::setWrappedCoordinates(
+inline void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::setWrappedCoordinates(
     TArgs... wrappedCoordinates) {
   m_wrappedCoordinates = {static_cast<uint8_t>(wrappedCoordinates)...};
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
-inline SpatialGrid<Ndim, typename Clusterer<Ndim, DataType, AllocatorType>::value_type, Device>
-Clusterer<Ndim, DataType, AllocatorType>::getSpatialGrid() const {
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
+inline SpatialGrid<Ndim,
+                   typename Clusterer<Ndim, DataType, AllocatorType, Reproducible>::value_type,
+                   Device>
+Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getSpatialGrid() const {
   if (!m_tiles.has_value()) {
     throw std::runtime_error("The spatial grid is not available. Please run make_clusters first.");
   }
   return m_tiles->spatialGrid();
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType>
-inline auto Clusterer<Ndim, DataType, AllocatorType>::getSeeds(
+inline auto Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getSeeds(
     Queue& queue, clue::PointsDevice<Ndim, InputType>& d_points) {
   if (!d_points.clustered()) {
     throw std::runtime_error("Seeds are not available. Please run make_clusters first.");
@@ -315,9 +368,12 @@ inline auto Clusterer<Ndim, DataType, AllocatorType>::getSeeds(
   return seeds;
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType>
-inline std::vector<int32_t> Clusterer<Ndim, DataType, AllocatorType>::getSeeds(
+inline std::vector<int32_t> Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getSeeds(
     const clue::PointsHost<Ndim, InputType>& h_points) {
   if (!h_points.clustered()) {
     throw std::runtime_error("Seeds are not available. Please run make_clusters first.");
@@ -339,23 +395,38 @@ inline std::vector<int32_t> Clusterer<Ndim, DataType, AllocatorType>::getSeeds(
   return seeds;
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType>
-inline AssociationMapHost Clusterer<Ndim, DataType, AllocatorType>::getClusters(
+inline AssociationMapHost Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getClusters(
     const clue::PointsHost<Ndim, InputType>& h_points) {
   return clue::get_clusters(h_points);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType>
-inline AssociationMap<Device> Clusterer<Ndim, DataType, AllocatorType>::getClusters(
+inline AssociationMap<Device> Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getClusters(
     Queue& queue, const clue::PointsDevice<Ndim, InputType>& d_points) {
-  return clue::get_clusters(queue, d_points, m_allocator);
+  auto clusters = clue::get_clusters(queue, d_points, m_allocator);
+  if constexpr (Reproducible) {
+    clusters.template sort_values<internal::Acc>(queue, m_allocator);
+    alpaka::wait(queue);
+  }
+  return clusters;
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType>
-inline AssociationMapHost Clusterer<Ndim, DataType, AllocatorType>::getSampleAssociations(
+inline AssociationMapHost
+Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getSampleAssociations(
     Queue& queue, clue::PointsHost<Ndim, InputType>& h_points) {
   if (!h_points.clustered()) {
     throw std::runtime_error(
@@ -396,9 +467,13 @@ inline AssociationMapHost Clusterer<Ndim, DataType, AllocatorType>::getSampleAss
       std::span<const std::int32_t>{cluster_to_event.data(), cluster_to_event.size()});
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType>
-inline AssociationMap<Device> Clusterer<Ndim, DataType, AllocatorType>::getSampleAssociations(
+inline AssociationMap<Device>
+Clusterer<Ndim, DataType, AllocatorType, Reproducible>::getSampleAssociations(
     Queue& queue, clue::PointsDevice<Ndim, InputType>& d_points) {
   if (!d_points.clustered()) {
     throw std::runtime_error(
@@ -423,15 +498,21 @@ inline AssociationMap<Device> Clusterer<Ndim, DataType, AllocatorType>::getSampl
   }
   auto associations = internal::make_associator(
       queue, std::span<const std::int32_t>{cluster_to_event.data(), n_clusters}, m_allocator);
+  if constexpr (Reproducible) {
+    associations.template sort_values<internal::Acc>(queue, m_allocator);
+  }
   alpaka::wait(queue);
   return associations;
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-void Clusterer<Ndim, DataType, AllocatorType>::make_clusters_impl(
+void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters_impl(
     clue::PointsDevice<Ndim, InputType>& dev_points,
     const DistanceMetric& metric,
     const Kernel& kernel,
@@ -442,6 +523,9 @@ void Clusterer<Ndim, DataType, AllocatorType>::make_clusters_impl(
 
   constexpr std::size_t block_size = 256;
   m_tiles->template fill<internal::Acc>(queue, dev_points, m_allocator);
+  if constexpr (Reproducible) {
+    m_tiles->template sort_tiles<internal::Acc>(queue, m_allocator);
+  }
 
   const Idx grid_size = nostd::ceil_div(dev_points.size(), block_size);
   auto work_division = clue::make_workdiv<internal::Acc>(grid_size, block_size);
@@ -463,6 +547,9 @@ void Clusterer<Ndim, DataType, AllocatorType>::make_clusters_impl(
                                                m_min_density,
                                                metric,
                                                m_nclusters->data());
+  if constexpr (Reproducible) {
+    detail::rankSeeds<internal::Acc>(queue, block_size, dev_points.view());
+  }
 
   detail::assignPointsToClusters<internal::Acc>(queue, block_size, dev_points.view());
 
@@ -483,11 +570,14 @@ void Clusterer<Ndim, DataType, AllocatorType>::make_clusters_impl(
   internal::points_interface<std::remove_cvref_t<decltype(dev_points)>>::mark_clustered(dev_points);
 }
 
-template <std::size_t Ndim, std::floating_point DataType, concepts::allocator AllocatorType>
+template <std::size_t Ndim,
+          std::floating_point DataType,
+          concepts::allocator AllocatorType,
+          bool Reproducible>
 template <std::floating_point InputType,
           concepts::convolutional_kernel Kernel,
           concepts::distance_metric<Ndim> DistanceMetric>
-void Clusterer<Ndim, DataType, AllocatorType>::make_clusters_batched(
+void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters_batched(
     clue::PointsDevice<Ndim, InputType>& dev_points,
     std::span<const uint32_t> batch_item_sizes,
     const DistanceMetric& metric,
@@ -520,6 +610,9 @@ void Clusterer<Ndim, DataType, AllocatorType>::make_clusters_batched(
 
   m_tiles->template fill_batch<internal::Acc>(
       queue, dev_points, d_event_offsets, max_event_size, m_allocator);
+  if constexpr (Reproducible) {
+    m_tiles->template sort_tiles<internal::Acc>(queue, m_allocator);
+  }
 
   detail::computeLocalDensityBatched<internal::Acc2D>(queue,
                                                       m_tiles->view(),
@@ -547,6 +640,9 @@ void Clusterer<Ndim, DataType, AllocatorType>::make_clusters_batched(
                                                         d_event_offsets,
                                                         max_event_size,
                                                         block_size);
+  if constexpr (Reproducible) {
+    detail::rankSeeds<internal::Acc>(queue, block_size, dev_points.view());
+  }
 
   detail::assignPointsToClusters<internal::Acc>(queue, block_size, dev_points.view());
 
