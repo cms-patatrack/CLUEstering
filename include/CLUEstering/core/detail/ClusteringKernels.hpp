@@ -141,6 +141,22 @@ namespace detail {
     }
   };
 
+  // The order of two points with the same value of a compared quantity: by tag when the points
+  // have tags, and by index when they have none or the same tag. It is a total order, so the
+  // result of a tie does not depend on the order in which the points are visited.
+  template <std::size_t Ndim, std::floating_point TData>
+  ALPAKA_FN_HOST_ACC inline bool ranks_higher(const PointsView<Ndim, TData>& points,
+                                              int32_t j,
+                                              int32_t i) {
+    if (points.has_tags()) {
+      const auto tag_j = points.tags()[j];
+      const auto tag_i = points.tags()[i];
+      if (tag_j != tag_i)
+        return tag_j > tag_i;
+    }
+    return j > i;
+  }
+
   template <typename TAcc,
             std::size_t Ndim,
             std::size_t N_,
@@ -165,19 +181,14 @@ namespace detail {
       auto tile_idx = tiles.getGlobalBinByBin(base_vec, event);
       auto tile_size = tiles[tile_idx].size();
 
-      auto tag = [&points](std::integral auto idx) -> std::size_t {
-        return (points.has_tags()) ? points.tags()[idx] : static_cast<std::size_t>(idx);
-      };
-
-      auto point_tag = tag(point_id);
       for (auto tile_it = 0u; tile_it < tile_size; ++tile_it) {
         const auto j = tiles[tile_idx][tile_it];
-        const auto tag_j = tag(j);
         assert(j >= 0 && j < points.size());
         auto rho_j = points.rho()[j];
         bool found_higher_in_tile = (rho_j > rho_i);
         found_higher_in_tile =
-            found_higher_in_tile || ((rho_j == rho_i) && (rho_j > TData{0}) && (tag_j > point_tag));
+            found_higher_in_tile || ((rho_j == rho_i) && (rho_j > TData{0}) &&
+                                     ranks_higher(points, static_cast<int32_t>(j), point_id));
 
         if (found_higher_in_tile) {
           const auto distance = [&]() -> TData {
@@ -191,10 +202,10 @@ namespace detail {
           assert(distance >= TData{0});
 
           if (distance <= threshold_distance &&
-              ((distance < delta_i) ||
-               ((distance == delta_i) && (nh_i >= 0) &&
-                ((rho_j > points.rho()[nh_i]) ||
-                 ((rho_j == points.rho()[nh_i]) && (tag_j > tag(nh_i))))))) {
+              ((distance < delta_i) || ((distance == delta_i) && (nh_i >= 0) &&
+                                        ((rho_j > points.rho()[nh_i]) ||
+                                         ((rho_j == points.rho()[nh_i]) &&
+                                          ranks_higher(points, static_cast<int32_t>(j), nh_i)))))) {
             delta_i = distance;
             nh_i = j;
           }
