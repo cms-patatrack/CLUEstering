@@ -235,6 +235,17 @@ private:
                                  std::size_t max_event_size,
                                  const TAllocator& allocator = TAllocator{});
 
+  /// @brief Sort the values of each bin in increasing order
+  ///
+  /// The device fill places the values of a bin in the order in which the threads reach an atomic
+  /// counter, which changes between runs. After this call the content of each bin does not depend
+  /// on that order.
+  ///
+  /// @tparam TAcc The accelerator type
+  /// @param queue The queue on which the sorting kernel is enqueued
+  template <concepts::accelerator TAcc, concepts::queue TQueue>
+  ALPAKA_FN_HOST void sort_bins(TQueue& queue);
+
   ALPAKA_FN_HOST const auto& indexes() const;
   ALPAKA_FN_HOST auto& indexes();
 
