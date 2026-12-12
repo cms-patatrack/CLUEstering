@@ -250,9 +250,12 @@ private:
                                  std::size_t max_event_size,
                                  const TAllocator& allocator = TAllocator{});
 
-  // Sorts the values of each bin in increasing order, with one thread per bin: for small bins only
-  template <concepts::accelerator TAcc, concepts::queue TQueue>
-  ALPAKA_FN_HOST void sort_bins(TQueue& queue);
+  // Sorts the values of each bin in increasing order, with one thread per value that counts the
+  // smaller values of its bin: for small bins only
+  template <concepts::accelerator TAcc,
+            concepts::queue TQueue,
+            concepts::allocator TAllocator = DefaultAllocator>
+  ALPAKA_FN_HOST void sort_bins(TQueue& queue, const TAllocator& allocator = TAllocator{});
 
   ALPAKA_FN_HOST const auto& indexes() const;
   ALPAKA_FN_HOST auto& indexes();

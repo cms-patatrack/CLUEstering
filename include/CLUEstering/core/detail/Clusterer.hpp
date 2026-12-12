@@ -524,7 +524,7 @@ void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters_impl(
   constexpr std::size_t block_size = 256;
   m_tiles->template fill<internal::Acc>(queue, dev_points, m_allocator);
   if constexpr (Reproducible) {
-    m_tiles->template sort_tiles<internal::Acc>(queue);
+    m_tiles->template sort_tiles<internal::Acc>(queue, m_allocator);
   }
 
   const Idx grid_size = nostd::ceil_div(dev_points.size(), block_size);
@@ -611,7 +611,7 @@ void Clusterer<Ndim, DataType, AllocatorType, Reproducible>::make_clusters_batch
   m_tiles->template fill_batch<internal::Acc>(
       queue, dev_points, d_event_offsets, max_event_size, m_allocator);
   if constexpr (Reproducible) {
-    m_tiles->template sort_tiles<internal::Acc>(queue);
+    m_tiles->template sort_tiles<internal::Acc>(queue, m_allocator);
   }
 
   detail::computeLocalDensityBatched<internal::Acc2D>(queue,
