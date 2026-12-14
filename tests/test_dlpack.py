@@ -166,7 +166,9 @@ def test_cupy_array(sissa):    # pragma: no cover
     expected = clue.CLUEstering(density_radius=20, min_density=10, backend="cpu serial")
     expected.fit(coords, sample_weight=weights)
 
-    for device_coords in (cupy.asarray(coords), cupy.asfortranarray(coords, dtype=cupy.float32)):
+    # cupy.asfortranarray accepts only CuPy arrays, so the coordinates are copied to the GPU first
+    fortran_coords = cupy.asfortranarray(cupy.asarray(coords, dtype=cupy.float32))
+    for device_coords in (cupy.asarray(coords), fortran_coords):
         for device_weights in (weights, cupy.asarray(weights)):
             est = clue.CLUEstering(density_radius=20, min_density=10)
             est.fit(device_coords, sample_weight=device_weights)
