@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <random>
 #include <span>
 #include <string>
@@ -146,6 +147,18 @@ namespace {
       alpaka::wait(queue);
     }
     return {keys, values};
+  }
+
+  // The n values of the device buffer that starts at data
+  std::vector<int32_t> to_host(clue::Queue& queue, const int32_t* data, std::size_t n) {
+    std::vector<int32_t> values(n);
+    if (n > 0) {
+      alpaka::memcpy(queue,
+                     alpaka::createView(clue::host, values.data(), n),
+                     alpaka::createView(alpaka::getDev(queue), data, n));
+      alpaka::wait(queue);
+    }
+    return values;
   }
 
   // Clusters a few points and returns the nearest higher, the seed flags and the cluster indexes
@@ -381,5 +394,57 @@ TEST_CASE("The association maps of the reproducible mode are sorted and the same
   CHECK(reference.first.second.size() > 0);
   for (auto r = 1; r < kRuns; ++r) {
     CHECK(run() == reference);
+  }
+}
+
+TEST_CASE("The sorts of the reproducible mode do not move the values after the last bin") {
+  const auto device = clue::get_device(0u);
+  clue::Queue queue(device);
+  // more values than one block of threads
+  constexpr int32_t nvalues = 600;
+  constexpr int32_t nbins = 4;
+
+  SUBCASE("sort_values on a map whose bins hold no value") {
+    clue::AssociationMap<clue::Device> map(nvalues, nbins, queue);
+    map.template sort_values<clue::internal::Acc>(queue);
+    alpaka::wait(queue);
+    const auto containers = map.extract();
+    CHECK(to_host(queue, containers.keys.data(), nbins + 1) == std::vector<int32_t>(nbins + 1, 0));
+    CHECK(to_host(queue, containers.values.data(), nvalues) == std::vector<int32_t>(nvalues, 0));
+  }
+  SUBCASE("sort_tiles on tiles that hold no point") {
+    const clue::internal::TileGrid<2, float> grid{{2, 2}, {1.f, 1.f}, nbins};
+    clue::internal::Tiles<2, float, clue::Device> tiles(queue, nvalues, grid);
+    // decreasing values, which a sort of a bin would change
+    std::vector<int32_t> values(nvalues);
+    std::iota(values.rbegin(), values.rend(), 0);
+    alpaka::memcpy(queue,
+                   alpaka::createView(device, tiles.view().indexes, nvalues),
+                   alpaka::createView(clue::host, values.data(), nvalues));
+    tiles.template sort_tiles<clue::internal::Acc>(queue);
+    alpaka::wait(queue);
+    CHECK(to_host(queue, tiles.view().indexes, nvalues) == values);
+  }
+}
+
+TEST_CASE("The sorts of the reproducible mode accept a map without values") {
+  const auto device = clue::get_device(0u);
+  clue::Queue queue(device);
+  constexpr int32_t nbins = 4;
+
+  SUBCASE("sort_values") {
+    clue::AssociationMap<clue::Device> map(0, nbins, queue);
+    map.template sort_values<clue::internal::Acc>(queue);
+    alpaka::wait(queue);
+    CHECK(map.extents().values == 0);
+    CHECK(to_host(queue, map.extract().keys.data(), nbins + 1) ==
+          std::vector<int32_t>(nbins + 1, 0));
+  }
+  SUBCASE("sort_tiles") {
+    const clue::internal::TileGrid<2, float> grid{{2, 2}, {1.f, 1.f}, nbins};
+    clue::internal::Tiles<2, float, clue::Device> tiles(queue, 0, grid);
+    tiles.template sort_tiles<clue::internal::Acc>(queue);
+    alpaka::wait(queue);
+    CHECK(tiles.extents().values == 0);
   }
 }
