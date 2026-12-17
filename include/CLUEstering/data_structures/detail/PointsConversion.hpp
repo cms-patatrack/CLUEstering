@@ -19,6 +19,25 @@ CLUE_NAMESPACE_BEGIN
 
 namespace internal {
 
+  // Allocates the device buffer for the distances to the nearest higher, so that the clustering
+  // stores them in the device points. The densities and the nearest highers are always stored.
+  template <concepts::queue TQueue,
+            std::size_t Ndim,
+            std::floating_point TDeviceInput,
+            concepts::device TDev,
+            concepts::allocator TAllocator = DefaultAllocator>
+  inline void store_device_details(TQueue& queue,
+                                   PointsDevice<Ndim, TDeviceInput, TDev>& d_points,
+                                   const TAllocator& allocator = TAllocator{}) {
+    using dev_value_t = std::remove_cv_t<TDeviceInput>;
+    using PType = std::remove_cvref_t<decltype(d_points)>;
+    auto& dbuf = points_interface<PType>::delta_buffer(d_points);
+    if (!dbuf.has_value())
+      dbuf = alloc_device_buffer<dev_value_t>(
+          queue, static_cast<std::size_t>(d_points.size()), allocator);
+    d_points.view().m_delta = dbuf->data();
+  }
+
   // Allocates the device buffer for the distances to the nearest higher, if the host points
   // requested the clustering details to be stored
   template <concepts::queue TQueue,
@@ -34,13 +53,7 @@ namespace internal {
     if (!h_points.has_details())
       return;
 
-    using dev_value_t = std::remove_cv_t<TDeviceInput>;
-    using PType = std::remove_cvref_t<decltype(d_points)>;
-    auto& dbuf = points_interface<PType>::delta_buffer(d_points);
-    if (!dbuf.has_value())
-      dbuf = alloc_device_buffer<dev_value_t>(
-          queue, static_cast<std::size_t>(d_points.size()), allocator);
-    d_points.view().m_delta = dbuf->data();
+    store_device_details(queue, d_points, allocator);
   }
 
   // Checks that the device points store the clustering details requested by the host points.
