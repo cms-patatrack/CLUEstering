@@ -137,6 +137,15 @@ clusterer.to_csv('output_folder', 'data_results.csv')
 ```
 The data can be provided in many different formats, including numpy arrays, pandas DataFrames, and CSV files.
 
+## Projects using CLUEstering
+
+| Project | Description |
+|---|---|
+| [CMSSW](https://github.com/cms-sw/cmssw) | CMS reconstruction software; used for HGCAL shower reconstruction |
+| [Key4hep](https://github.com/key4hep) | Software stack for future collider experiments |
+
+Using CLUEstering in your project? Open a pull request to add it here!
+
 ## References and citing
 - [M. Rovere et al., *CLUE: A Fast Parallel Clustering Algorithm for High-Density Environments*, Front. Big Data (2020)](https://www.frontiersin.org/articles/10.3389/fdata.2020.591315/full)
 - [S. Balducci, *CLUEstering: a high-performance density-based clustering library for scientific computing*, UNIBO Master Thesis (2024)](https://amslaurea.unibo.it/id/eprint/32544/)
