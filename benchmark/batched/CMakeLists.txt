@@ -33,6 +33,12 @@ if(NOT alpaka_FOUND)
   FetchContent_MakeAvailable(alpaka)
 endif()
 
+get_filename_component(_default_data_dir ${CMAKE_SOURCE_DIR}/../../data ABSOLUTE)
+set(CLUE_BENCHMARK_DATA_DIR
+    ${_default_data_dir}
+    CACHE PATH "Folder containing the input events of the batched benchmark")
+add_compile_definitions(CLUE_BENCHMARK_DATA_DIR="${CLUE_BENCHMARK_DATA_DIR}")
+
 add_subdirectory(cpu)
 
 include(CheckLanguage)
@@ -44,30 +50,4 @@ endif()
 check_language(HIP)
 if(CMAKE_HIP_COMPILER)
   add_subdirectory(hip)
-endif()
-
-set(_sycl_search_dirs ${SYCL_ROOT_DIR} /usr/lib /usr/local/lib
-                      /opt/intel/oneapi/compiler/latest/linux)
-find_program(
-  SYCL_COMPILER
-  NAMES icpx
-  HINTS ${_sycl_search_dirs}
-  PATH_SUFFIXES bin)
-find_path(
-  SYCL_INCLUDE_DIR
-  NAMES sycl/sycl.hpp
-  HINTS ${_sycl_search_dirs}
-  PATH_SUFFIXES include)
-find_path(
-  SYCL_LIB_DIR
-  NAMES libsycl.so
-  HINTS ${_sycl_search_dirs}
-  PATH_SUFFIXES lib)
-find_package(oneDPL)
-
-if(oneDPL_FOUND
-   AND SYCL_COMPILER
-   AND SYCL_INCLUDE_DIR
-   AND SYCL_LIB_DIR)
-  add_subdirectory(sycl)
 endif()

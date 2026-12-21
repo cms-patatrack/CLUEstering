@@ -7,7 +7,14 @@
 #include <cstddef>
 #include <iterator>
 #include <ranges>
+#include <string>
 #include <vector>
+
+#ifndef CLUE_BENCHMARK_DATA_DIR
+#error "CLUE_BENCHMARK_DATA_DIR must be defined to the folder containing the input events"
+#endif
+
+static const std::string data_dir = CLUE_BENCHMARK_DATA_DIR;
 
 static void BM_SingleEvents(benchmark::State& state) {
   auto queue = clue::get_queue(0u);
@@ -17,7 +24,7 @@ static void BM_SingleEvents(benchmark::State& state) {
                          std::back_inserter(host_points),
                          [&](const auto i) {
                            return clue::read_csv<2, float>(
-                               queue, "../../data/small_event_" + std::to_string(i) + ".csv");
+                               queue, data_dir + "/small_event_" + std::to_string(i) + ".csv");
                          });
   clue::PointsDevice<2> d_points(queue, host_points[0].size());
   const auto dc = 1.5f, rhoc = 10.f, outlier = 1.5f;
@@ -34,7 +41,7 @@ static void BM_Batched(benchmark::State& state) {
   auto queue = clue::get_queue(0u);
 
   clue::PointsHost<2> h_points =
-      clue::read_csv<2, float>(queue, "../../data/small_events_batch.csv");
+      clue::read_csv<2, float>(queue, data_dir + "/small_events_batch.csv");
   const size_t n_points = h_points.size();
   clue::PointsDevice<2> d_points(queue, n_points);
   const auto dc = 1.5f, rhoc = 10.f, outlier = 1.5f;
