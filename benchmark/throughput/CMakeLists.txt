@@ -25,15 +25,6 @@ string(
 
 find_package(Boost 1.75.0 REQUIRED)
 find_package(TBB REQUIRED)
-find_package(pybind11)
-
-if(pybind11_FOUND)
-  set(pybind_link pybind11::embed)
-  add_definitions(-DPYBIND11)
-else()
-  set(pybind_link "")
-  message(STATUS "pybind11 not found, so no plots will be generated.")
-endif()
 
 find_package(alpaka 2.2.0)
 if(NOT alpaka_FOUND)
