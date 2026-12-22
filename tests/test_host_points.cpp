@@ -5,6 +5,7 @@
 #include <numeric>
 #include <ranges>
 #include <span>
+#include <stdexcept>
 #include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -563,5 +564,79 @@ TEST_CASE("Test cluster properties accessors") {
     CHECK(cluster_sizes.size() == h_points.n_clusters());
     const auto cached_cluster_sizes = h_points.cluster_sizes();
     CHECK(cached_cluster_sizes.size() == cluster_sizes.size());
+  }
+}
+
+TEST_CASE("Test host points with external buffers that are too small") {
+  auto queue = clue::get_queue(0u);
+  const int32_t size = 1000;
+  const auto n = static_cast<std::size_t>(size);
+
+  SUBCASE("Whole buffer") {
+    std::vector<std::byte> buffer(clue::soa::host::computeSoASize<2, float>(size));
+    CHECK_NOTHROW(clue::PointsHost<2>(queue, size, std::span(buffer.data(), buffer.size())));
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue, size, std::span(buffer.data(), buffer.size() - 1)),
+                    std::invalid_argument);
+  }
+  SUBCASE("Two buffers") {
+    std::vector<float> input(3 * n);
+    std::vector<int> output(n);
+    CHECK_NOTHROW(clue::PointsHost<2>(queue, size, std::span(input), std::span(output)));
+    CHECK_THROWS_AS(
+        clue::PointsHost<2>(queue, size, std::span(input.data(), 3 * n - 1), std::span(output)),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        clue::PointsHost<2>(queue, size, std::span(input), std::span(output.data(), n - 1)),
+        std::invalid_argument);
+  }
+  SUBCASE("Three buffers") {
+    std::vector<float> coords(2 * n);
+    std::vector<float> weights(n);
+    std::vector<int> cluster_ids(n);
+    CHECK_NOTHROW(clue::PointsHost<2>(queue, size, coords, weights, cluster_ids));
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue,
+                                        size,
+                                        std::span(coords.data(), 2 * n - 1),
+                                        std::span(weights),
+                                        std::span(cluster_ids)),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue,
+                                        size,
+                                        std::span(coords),
+                                        std::span(weights.data(), n - 1),
+                                        std::span(cluster_ids)),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue,
+                                        size,
+                                        std::span(coords),
+                                        std::span(weights),
+                                        std::span(cluster_ids.data(), n - 1)),
+                    std::invalid_argument);
+  }
+  SUBCASE("One buffer per coordinate") {
+    std::vector<float> x0(n), x1(n), weights(n);
+    std::vector<int> cluster_ids(n);
+    std::vector<float> short_buffer(n - 1);
+    std::vector<int> short_ids(n - 1);
+    CHECK_NOTHROW(clue::PointsHost<2>(queue, size, x0, x1, weights, cluster_ids));
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue, size, x0, short_buffer, weights, cluster_ids),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue, size, x0, x1, short_buffer, cluster_ids),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue, size, x0, x1, weights, short_ids),
+                    std::invalid_argument);
+  }
+  SUBCASE("Negative number of points") {
+    std::vector<float> input(3 * n);
+    std::vector<int> output(n);
+    CHECK_THROWS_AS(clue::PointsHost<2>(queue, -1, std::span(input), std::span(output)),
+                    std::invalid_argument);
+  }
+  SUBCASE("Error message") {
+    std::vector<float> input(3 * n);
+    std::vector<int> output(n - 1);
+    CHECK_THROWS_WITH(
+        clue::PointsHost<2>(queue, size, std::span(input), std::span(output)),
+        doctest::Contains("The output buffer passed to PointsHost constructor is too small"));
   }
 }

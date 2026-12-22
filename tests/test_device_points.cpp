@@ -4,6 +4,7 @@
 #include <numeric>
 #include <ranges>
 #include <span>
+#include <stdexcept>
 #include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -396,5 +397,61 @@ TEST_CASE("Test n_cluster getter") {
     CHECK(n_clusters == 20);
     const auto cached_n_clusters = d_points.n_clusters();
     CHECK(cached_n_clusters == n_clusters);
+  }
+}
+
+TEST_CASE("Test device points with external buffers that are too small") {
+  auto queue = clue::get_queue(0u);
+  const int32_t size = 1000;
+  const auto n = static_cast<std::size_t>(size);
+
+  SUBCASE("Whole buffer") {
+    const auto bytes = clue::soa::host::computeSoASize<2, float>(size);
+    auto buffer = alpaka::allocAsyncBuf<std::byte>(queue, bytes);
+    CHECK_NOTHROW(clue::PointsDevice<2>(queue, size, std::span(buffer.data(), bytes)));
+    CHECK_THROWS_AS(clue::PointsDevice<2>(queue, size, std::span(buffer.data(), bytes - 1)),
+                    std::invalid_argument);
+  }
+  SUBCASE("Two buffers") {
+    auto input = alpaka::allocAsyncBuf<float>(queue, 3 * n);
+    auto output = alpaka::allocAsyncBuf<int>(queue, n);
+    CHECK_NOTHROW(clue::PointsDevice<2>(
+        queue, size, std::span{input.data(), 3 * n}, std::span{output.data(), n}));
+    CHECK_THROWS_AS(
+        clue::PointsDevice<2>(
+            queue, size, std::span{input.data(), 3 * n - 1}, std::span{output.data(), n}),
+        std::invalid_argument);
+    CHECK_THROWS_AS(
+        clue::PointsDevice<2>(
+            queue, size, std::span{input.data(), 3 * n}, std::span{output.data(), n - 1}),
+        std::invalid_argument);
+  }
+  SUBCASE("Three buffers") {
+    auto coords = alpaka::allocAsyncBuf<float>(queue, 2 * n);
+    auto weights = alpaka::allocAsyncBuf<float>(queue, n);
+    auto cluster_ids = alpaka::allocAsyncBuf<int>(queue, n);
+    CHECK_NOTHROW(clue::PointsDevice<2>(queue,
+                                        size,
+                                        std::span{coords.data(), 2 * n},
+                                        std::span{weights.data(), n},
+                                        std::span{cluster_ids.data(), n}));
+    CHECK_THROWS_AS(clue::PointsDevice<2>(queue,
+                                          size,
+                                          std::span{coords.data(), 2 * n - 1},
+                                          std::span{weights.data(), n},
+                                          std::span{cluster_ids.data(), n}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsDevice<2>(queue,
+                                          size,
+                                          std::span{coords.data(), 2 * n},
+                                          std::span{weights.data(), n - 1},
+                                          std::span{cluster_ids.data(), n}),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(clue::PointsDevice<2>(queue,
+                                          size,
+                                          std::span{coords.data(), 2 * n},
+                                          std::span{weights.data(), n},
+                                          std::span{cluster_ids.data(), n - 1}),
+                    std::invalid_argument);
   }
 }
