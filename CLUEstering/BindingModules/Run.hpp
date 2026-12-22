@@ -132,7 +132,7 @@ namespace ALPAKA_BACKEND {
                                      queue);
     });
     if (!supported) [[unlikely]] {
-      std::cout << "The Python interface only supports up to 4 dimensions\n";
+      throw std::invalid_argument("The Python interface only supports up to 4 dimensions");
     }
   }
 

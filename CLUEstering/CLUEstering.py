@@ -366,6 +366,8 @@ class clusterer:
         ## Output attributes
         self.clust_prop = None
         self._elapsed_time = 0.
+        ## Whether clust_prop holds the results of a clustering of the current data
+        self._clustered = False
 
     def set_params(self, density_radius: float, min_density: float,
                    outlier_distance: Union[float, None] = None, seeding_distance: Union[float, None] = None,
@@ -398,6 +400,20 @@ class clusterer:
             self._seeding_distance = seeding_distance
         else:
             self._seeding_distance = density_radius
+
+    def _check_clustered(self) -> None:
+        """
+        Check that the results of a clustering of the current data are available.
+
+        :raises RuntimeError: If the clustering has not been run on the current data, or if
+            its last run failed.
+
+        :returns: None
+        """
+        if not self._clustered:
+            raise RuntimeError("The clustering results are not available. Run the clustering "
+                               "with run_clue, fit or fit_predict, or load previous results "
+                               "with import_clusterer, before accessing them.")
 
     def _read_array(self, input_data: Union[list, np.ndarray]) -> None:
         """
@@ -503,6 +519,10 @@ class clusterer:
 
         :returns: None
         """
+        # The results of a previous clustering do not refer to the new data
+        self.clust_prop = None
+        self._clustered = False
+
         if isinstance(input_data, (list, np.ndarray)):
             self._read_array(input_data)
 
@@ -744,8 +764,10 @@ class clusterer:
         :param dimensions: Optional list of dimensions to consider. Defaults to None.
         :type dimensions: list[int] or None, optional
 
-        :raises ValueError: If the backend is not valid.
-        :raises RuntimeError: If the backend is valid but not compiled into the library.
+        :raises ValueError: If the backend is not valid, or if the data has more dimensions
+            than the bindings support.
+        :raises RuntimeError: If no data has been read, or if the backend is valid but not
+            compiled into the library.
 
         :returns: None
         """
@@ -754,6 +776,9 @@ class clusterer:
 
         _validate_backend(backend)
         _check_backend_available(backend)
+        if self.clust_data is None:
+            raise RuntimeError("No data to cluster. Read the data with read_data before "
+                               "running the clustering.")
         if verbose:
             print(f'Running CLUEstering with backend: {backend}')
 
@@ -770,6 +795,10 @@ class clusterer:
                      self.wrapped, data.coords, data.results,
                      self._kernel, data.n_dim, batch_sample_sizes, data.n_points,
                      device_id, self._metric, self._merge_threshold]
+        # Invalidate the previous results, so that they are not used if this run fails
+        self.clust_prop = None
+        self._clustered = False
+
         start = time.time_ns()
         if backend == "cpu serial":
             cluster_id_is_seed = cpu_serial.mainRun(*arguments)
@@ -799,6 +828,7 @@ class clusterer:
                                              np.asarray(cluster_points, dtype=object),
                                              points_per_cluster,
                                              output_df)
+        self._clustered = True
         self._elapsed_time = (finish - start) / 1e6
         if verbose:
             print(f'CLUEstering executed in {self._elapsed_time} ms')
@@ -894,6 +924,7 @@ class clusterer:
         :returns: Number of clusters reconstructed by CLUE.
         :rtype: int
         """
+        self._check_clustered()
         return self.clust_prop.n_clusters
 
     @property
@@ -905,6 +936,7 @@ class clusterer:
         :rtype: np.ndarray
         """
 
+        self._check_clustered()
         return self.clust_prop.cluster_ids
 
     @property
@@ -916,6 +948,7 @@ class clusterer:
         :rtype: np.ndarray
         """
 
+        self._check_clustered()
         return self.clust_prop.cluster_ids
 
     @property
@@ -927,6 +960,7 @@ class clusterer:
         :rtype: np.ndarray
         """
 
+        self._check_clustered()
         return self.clust_prop.cluster_points
 
     @property
@@ -938,6 +972,7 @@ class clusterer:
         :rtype: np.ndarray
         """
 
+        self._check_clustered()
         return self.clust_prop.points_per_cluster
 
     @property
@@ -949,6 +984,7 @@ class clusterer:
         :rtype: pd.DataFrame
         """
 
+        self._check_clustered()
         return self.clust_prop.output_df
 
     def cluster_centroid(self, cluster_index: int) -> np.ndarray:
@@ -960,7 +996,9 @@ class clusterer:
         :return: Coordinates of the cluster centroid.
         :rtype: np.ndarray
         :raises ValueError: If the cluster_id is invalid.
+        :raises RuntimeError: If the clustering has not been run.
         """
+        self._check_clustered()
 
         centroid = np.zeros(self.clust_data.n_dim)
         counter = 0
@@ -978,7 +1016,9 @@ class clusterer:
 
         :return: Array of shape (n_clusters-1, n_dim) containing cluster centroids.
         :rtype: np.ndarray
+        :raises RuntimeError: If the clustering has not been run.
         """
+        self._check_clustered()
 
         centroids = np.zeros((self.clust_prop.n_clusters, self.clust_data.n_dim))
         for i in range(self.clust_data.n_points):
@@ -1162,9 +1202,12 @@ class clusterer:
         :param kwargs: Optional functions for converting coordinates.
         :type kwargs: dict
 
+        :raises RuntimeError: If the clustering has not been run.
+
         :return: None
         :rtype: None
         """
+        self._check_clustered()
 
         if self.clust_data.n_dim == 1:
             data = {'x0': self.coords[0],
@@ -1286,9 +1329,12 @@ class clusterer:
         :param file_name: Name of the file, with the '.csv' suffix.
         :type file_name: str
 
+        :raises RuntimeError: If the clustering has not been run.
+
         :return: None
         :rtype: None
         """
+        self._check_clustered()
 
         if output_folder[-1] != '/':
             output_folder += '/'
@@ -1341,6 +1387,7 @@ class clusterer:
             points_per_cluster,
             df_
         )
+        self._clustered = True
 
 
 # scikit-learn compatible estimator, defined in its own module
