@@ -5,6 +5,7 @@
 #include "CLUEstering/internal/alpaka/devices.hpp"
 #include "CLUEstering/data_structures/ClusterProperties.hpp"
 #include "CLUEstering/data_structures/detail/HostViewPartition.hpp"
+#include "CLUEstering/data_structures/internal/BufferSizeChecks.hpp"
 #include "CLUEstering/data_structures/internal/PointsCommon.hpp"
 #include "CLUEstering/utils/detail/get_cluster_properties.hpp"
 #include "CLUEstering/internal/alpaka/buffer.hpp"
@@ -20,6 +21,7 @@
 #include <ranges>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <tuple>
 #include <utility>
 
@@ -41,6 +43,11 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            int32_t n_points,
                                            std::span<std::byte> buffer)
     : m_view{}, m_size{n_points} {
+  internal::check_n_points(n_points, "PointsHost");
+  internal::check_buffer_size(buffer.size(),
+                              internal::external_soa_bytes<Ndim, value_type>(n_points),
+                              "points",
+                              "PointsHost");
   soa::host::partitionSoAView(m_view, buffer.data(), n_points);
 }
 
@@ -51,6 +58,10 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            std::span<element_type> input,
                                            std::span<int> output)
     : m_view{}, m_size{n_points} {
+  internal::check_n_points(n_points, "PointsHost");
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size(input.size(), (Ndim + 1) * n, "input", "PointsHost");
+  internal::check_buffer_size(output.size(), n, "output", "PointsHost");
   soa::host::partitionSoAView(m_view, n_points, input, output);
 }
 
@@ -62,6 +73,11 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            std::span<element_type> weights,
                                            std::span<int> output)
     : m_view{}, m_size{n_points} {
+  internal::check_n_points(n_points, "PointsHost");
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size(coordinates.size(), Ndim * n, "coordinates", "PointsHost");
+  internal::check_buffer_size(weights.size(), n, "weights", "PointsHost");
+  internal::check_buffer_size(output.size(), n, "output", "PointsHost");
   soa::host::partitionSoAView(m_view, n_points, coordinates, weights, output);
 }
 
@@ -72,6 +88,22 @@ inline PointsHost<Ndim, TData>::PointsHost(TQueue& /* queue */,
                                            int32_t n_points,
                                            TBuffers&&... buffers)
     : m_view{}, m_size{n_points} {
+  internal::check_n_points(n_points, "PointsHost");
+  const auto n = static_cast<std::size_t>(n_points);
+  // The buffers are the Ndim coordinates, followed by the weights and the cluster indexes
+  std::size_t buffer_index = 0;
+  (
+      [&](const auto& buffer) {
+        const auto buffer_size = static_cast<std::size_t>(std::ranges::size(buffer));
+        if (buffer_size < n) {
+          const auto name = buffer_index < Ndim    ? "coordinate " + std::to_string(buffer_index)
+                            : buffer_index == Ndim ? std::string("weights")
+                                                   : std::string("output");
+          internal::check_buffer_size(buffer_size, n, name, "PointsHost");
+        }
+        ++buffer_index;
+      }(buffers),
+      ...);
   soa::host::partitionSoAView(m_view, n_points, std::forward<TBuffers>(buffers)...);
 }
 

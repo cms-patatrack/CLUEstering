@@ -4,6 +4,7 @@
 #include "CLUEstering/internal/alpaka/config.hpp"
 #include "CLUEstering/data_structures/PointsDevice.hpp"
 #include "CLUEstering/data_structures/detail/DeviceViewPartition.hpp"
+#include "CLUEstering/data_structures/internal/BufferSizeChecks.hpp"
 #include "CLUEstering/data_structures/internal/PointsCommon.hpp"
 #include "CLUEstering/detail/concepts.hpp"
 #include "CLUEstering/internal/algorithm/reduce/reduce.hpp"
@@ -59,6 +60,11 @@ inline PointsDevice<Ndim, TData, TDev>::PointsDevice(TQueue& queue,
           queue, 3 * n_points * sizeof(value_type), allocator)},
       m_view{},
       m_size{n_points} {
+  internal::check_n_points(n_points, "PointsDevice");
+  internal::check_buffer_size(buffer.size(),
+                              internal::external_soa_bytes<Ndim, value_type>(n_points),
+                              "points",
+                              "PointsDevice");
   soa::device::partitionSoAView(m_view, m_buffer.data(), buffer.data(), n_points);
 }
 
@@ -73,6 +79,10 @@ inline PointsDevice<Ndim, TData, TDev>::PointsDevice(TQueue& queue,
           queue, 3 * n_points * sizeof(value_type), allocator)},
       m_view{},
       m_size{n_points} {
+  internal::check_n_points(n_points, "PointsDevice");
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size(input.size(), (Ndim + 1) * n, "input", "PointsDevice");
+  internal::check_buffer_size(output.size(), n, "output", "PointsDevice");
   soa::device::partitionSoAView(m_view, m_buffer.data(), n_points, input, output);
 }
 
@@ -88,6 +98,11 @@ inline PointsDevice<Ndim, TData, TDev>::PointsDevice(TQueue& queue,
           queue, 3 * n_points * sizeof(value_type), allocator)},
       m_view{},
       m_size{n_points} {
+  internal::check_n_points(n_points, "PointsDevice");
+  const auto n = static_cast<std::size_t>(n_points);
+  internal::check_buffer_size(coordinates.size(), Ndim * n, "coordinates", "PointsDevice");
+  internal::check_buffer_size(weights.size(), n, "weights", "PointsDevice");
+  internal::check_buffer_size(output.size(), n, "output", "PointsDevice");
   soa::device::partitionSoAView(m_view, m_buffer.data(), n_points, coordinates, weights, output);
 }
 
