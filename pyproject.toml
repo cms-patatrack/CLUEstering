@@ -1,5 +1,5 @@
 [build-system]
-requires = ["scikit-build-core>=0.9"]
+requires = ["scikit-build-core>=0.11"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -12,6 +12,7 @@ authors = [
 ]
 requires-python = ">=3.9"
 dependencies = ["scikit-learn>=1.6", "numpy", "matplotlib", "pandas"]
+license = "MPL-2.0"
 keywords = ["Density-based Weighted Clustering", "HPC", "Parallel Computing", "GPU Computing", "Performance Portability"]
 classifiers = [
   "Intended Audience :: Developers",
@@ -25,6 +26,13 @@ classifiers = [
   "Operating System :: Unix",
   "Operating System :: MacOS :: MacOS X",
 ]
+
+[project.urls]
+Homepage = "https://github.com/cms-patatrack/CLUEstering"
+Documentation = "https://cms-patatrack.github.io/CLUEstering/"
+Repository = "https://github.com/cms-patatrack/CLUEstering"
+Issues = "https://github.com/cms-patatrack/CLUEstering/issues"
+Changelog = "https://github.com/cms-patatrack/CLUEstering/releases"
 
 [tool.scikit-build]
 cmake.args = ["-DBUILD_PYTHON=ON"]

@@ -37,7 +37,7 @@ Additional dependencies depending on the chosen backend:
 The precompiled Python wheels need none of the above. When the Python library is built from source, the modules for the backends found on the system are compiled automatically. Besides the dependencies above, this requires:
 
 - **CMake** 3.16.0 or later
-- **scikit-build-core** 0.9 or later, which pip installs automatically
+- **scikit-build-core** 0.11 or later, which pip installs automatically
 
 Additionally, the following Python libraries are required for backend functionality:
 
