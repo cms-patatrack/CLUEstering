@@ -7,21 +7,18 @@
 #include "CLUEstering/internal/alpaka/config.hpp"
 #include "CLUEstering/core/detail/defines.hpp"
 #include "CLUEstering/detail/concepts.hpp"
-#include <concepts>
+#include "CLUEstering/utils/get_device.hpp"
 #include <alpaka/alpaka.hpp>
+#include <cstdint>
 
 CLUE_NAMESPACE_BEGIN
 
 /// @brief Get an alpaka queue created from a device correspoding to a given index
 ///
-/// @tparam TIdx The type of the device index, must be an integral type
 /// @param device_id The index of the device
 /// @return An alpaka queue created from the device corresponding to the given index
-template <std::integral TIdx>
-inline auto get_queue(TIdx device_id = TIdx{}) {
-  auto device = alpaka::getDevByIdx(clue::Platform{}, device_id);
-  return clue::Queue(device);
-}
+/// @throws std::runtime_error if no device with the given index is available
+inline auto get_queue(uint32_t device_id = 0u) { return clue::Queue(get_device(device_id)); }
 
 /// @brief Get an alpaka queue created from a given device
 ///

@@ -109,7 +109,7 @@ namespace ALPAKA_BACKEND {
                int Ndim,
                std::optional<nb::ndarray<uint32_t, nb::numpy>> batch_sample_sizes,
                int32_t n_points,
-               std::size_t device_id,
+               uint32_t device_id,
                const clue::bindings::MetricDescriptor<TInput>& metric_desc,
                std::optional<TInput> merge_threshold) {
     auto* pData = data.data();
@@ -156,7 +156,7 @@ namespace ALPAKA_BACKEND {
                        nb::ndarray<int, nb::numpy, nb::ndim<1>, nb::c_contig> nearest_higher,
                        const Kernel<TInput>& kernel,
                        std::optional<nb::ndarray<uint32_t, nb::numpy>> batch_sample_sizes,
-                       std::size_t device_id,
+                       uint32_t device_id,
                        const clue::bindings::MetricDescriptor<TInput>& metric_desc,
                        std::optional<TInput> merge_threshold) {
     const auto n_points = coordinates.shape(0);
