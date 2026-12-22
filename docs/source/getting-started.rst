@@ -148,6 +148,32 @@ Plotting:
    :alt: Data plotted with the cluster plotter
    :width: 500px
 
+Data on the GPU
+~~~~~~~~~~~~~~~
+
+The ``fit`` method of the ``CLUEstering`` estimator also accepts arrays that are already in the
+memory of a GPU, such as CuPy arrays or PyTorch tensors. They are read through the DLPack protocol,
+without copying them to the host, and clustered on their own device with the ``"gpu cuda"`` or
+``"gpu hip"`` backend:
+
+.. code-block:: python
+
+    import cupy as cp
+    import CLUEstering as clue
+
+    X = cp.asarray(points)    # shape (n_points, n_features)
+    est = clue.CLUEstering(density_radius=1., min_density=5.).fit(X)
+    est.labels_               # NumPy array on the host
+
+- ``device_id`` must be the index of the GPU that holds ``X``.
+- A float32 array in Fortran order is used in place. Any other array, e.g. in C order or float64,
+  is copied on the GPU into the layout used by the algorithm.
+- ``sample_weight`` can be on the same GPU or on the host.
+- The results (``labels_``, ``rho_``, ``delta_``, ``nearest_higher_`` and ``seed_indices_``) are
+  NumPy arrays on the host.
+- The values on the GPU are not checked: ``X`` must not contain NaN or infinite values, and the
+  weights must be non-negative.
+
 Data Format
 -----------
 
