@@ -27,7 +27,7 @@ jobs:
         sudo apt-get install -y libboost-dev
 
     - name: Set up Spack
-      uses: spack/setup-spack@v3
+      uses: spack/setup-spack@v4
       with:
         spack_ref: releases/v1.2
         # absolute path, because the spack-bash shell resolves it from the working directory
